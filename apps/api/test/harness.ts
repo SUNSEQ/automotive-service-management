@@ -4,6 +4,7 @@ import type { INestApplication } from '@nestjs/common';
 import { PostgreSqlContainer } from '@testcontainers/postgresql';
 import request from 'supertest';
 import type { Role } from '@asm/shared';
+import { AuthService } from '../src/auth/auth.service';
 import { hashPassword } from '../src/auth/password';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { TestController } from './test.controller';
@@ -89,6 +90,7 @@ export async function startTestApp(): Promise<TestApp> {
       return agent;
     },
     async reset() {
+      app.get(AuthService).limiter.clear();
       const tables = await prisma.$queryRaw<{ tablename: string }[]>`
         SELECT tablename FROM pg_tables
         WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;

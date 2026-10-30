@@ -21,6 +21,29 @@ export class LoginRateLimiter {
     this.push(this.byIp, ip, t);
   }
 
+  /**
+   * Checks the limits and, if allowed, counts this attempt up front (no awaits in between, so
+   * concurrent requests cannot slip past). Call `refund` if the attempt succeeds.
+   * Returns false when blocked.
+   */
+  reserve(email: string, ip: string): boolean {
+    if (this.isBlocked(email, ip)) return false;
+    this.recordFailure(email, ip);
+    return true;
+  }
+
+  /** Undoes one `reserve` (successful login). */
+  refund(email: string, ip: string): void {
+    this.recent(this.byEmail, email).pop();
+    this.recent(this.byIp, ip).pop();
+  }
+
+  /** Drops all state. Used by the test harness only. */
+  clear(): void {
+    this.byEmail.clear();
+    this.byIp.clear();
+  }
+
   reset(email: string): void {
     this.byEmail.delete(email);
   }

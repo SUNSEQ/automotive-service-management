@@ -88,6 +88,17 @@ describe('login', () => {
   });
 });
 
+test('parallel bad logins cannot bypass the email limit', async () => {
+  const u = await t.createUser({ role: 'ADMIN', email: 'par@example.com' });
+  const results = await Promise.all(
+    Array.from({ length: 10 }, () =>
+      t.http().post('/api/auth/login').send({ email: u.email, password: 'bad bad bad bad' }),
+    ),
+  );
+  expect(results.filter((r) => r.status === 429).length).toBeGreaterThanOrEqual(5);
+  expect(results.filter((r) => r.status === 401).length).toBeLessThanOrEqual(5);
+});
+
 describe('session', () => {
   test('me without cookie returns 401 UNAUTHENTICATED', async () => {
     const res = await t.http().get('/api/auth/me');

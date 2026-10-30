@@ -44,7 +44,7 @@ export class AuthController {
     @Req() req: AuthedRequest,
     @Res({ passthrough: true }) res: Response,
   ): Promise<void> {
-    await this.auth.logout(req.sessionId as string);
+    await this.auth.logout(req.sessionId);
     res.clearCookie(SESSION_COOKIE, cookieOptions());
   }
 
@@ -60,11 +60,6 @@ export class AuthController {
     @Req() req: AuthedRequest,
     @Body(new ZodPipe(ChangePasswordInput)) body: ChangePasswordInput,
   ): Promise<void> {
-    await this.auth.changePassword(
-      user.id,
-      req.sessionId as string,
-      body.currentPassword,
-      body.newPassword,
-    );
+    await this.auth.changePassword(user.id, req.sessionId, body.currentPassword, body.newPassword);
   }
 }

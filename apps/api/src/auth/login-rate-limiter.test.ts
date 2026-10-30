@@ -33,6 +33,25 @@ test('blocks an IP after 20 failures across different emails', () => {
   expect(limiter.isBlocked('new@x.com', '1.1.1.1')).toBe(true);
   expect(limiter.isBlocked('new@x.com', '1.1.1.2')).toBe(false);
 });
+test('reserve counts up front, blocks at the limit, and refund gives the slot back', () => {
+  const { limiter } = setup();
+  for (let i = 0; i < 5; i++) expect(limiter.reserve('a@x.com', '1.1.1.1')).toBe(true);
+  expect(limiter.reserve('a@x.com', '1.1.1.1')).toBe(false);
+  limiter.refund('a@x.com', '1.1.1.1');
+  expect(limiter.reserve('a@x.com', '1.1.1.1')).toBe(true);
+  expect(limiter.reserve('a@x.com', '1.1.1.1')).toBe(false);
+});
+test('reserve enforces the IP limit across emails', () => {
+  const { limiter } = setup();
+  for (let i = 0; i < 20; i++) expect(limiter.reserve(`u${i}@x.com`, '1.1.1.1')).toBe(true);
+  expect(limiter.reserve('z@x.com', '1.1.1.1')).toBe(false);
+});
+test('clear drops all state', () => {
+  const { limiter } = setup();
+  for (let i = 0; i < 5; i++) limiter.reserve('a@x.com', '1.1.1.1');
+  limiter.clear();
+  expect(limiter.isBlocked('a@x.com', '1.1.1.1')).toBe(false);
+});
 test('reset(email) clears the email counter', () => {
   const { limiter } = setup();
   for (let i = 0; i < 5; i++) limiter.recordFailure('a@x.com', '1.1.1.1');
