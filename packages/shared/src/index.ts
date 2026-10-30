@@ -1,4 +1,4 @@
-﻿export * from './common.js';
+export * from './common.js';
 export * from './users.js';
 export * from './locations.js';
 export * from './customers.js';

@@ -1,4 +1,4 @@
-﻿import { z } from 'zod';
+import { z } from 'zod';
 
 export const Role = z.enum(['ADMIN', 'MANAGER', 'ADVISOR', 'TECHNICIAN']);
 export type Role = z.infer<typeof Role>;

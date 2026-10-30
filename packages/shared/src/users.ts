@@ -1,4 +1,4 @@
-﻿import { z } from 'zod';
+import { z } from 'zod';
 import { email, password, Role, type Timestamps } from './common.js';
 
 export const LoginInput = z.object({ email, password: z.string().min(1) });

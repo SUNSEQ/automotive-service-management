@@ -1,4 +1,4 @@
-﻿import { z } from 'zod';
+import { z } from 'zod';
 import type { Timestamps } from './common.js';
 
 export const LocationInput = z.object({

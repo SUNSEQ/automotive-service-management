@@ -1,4 +1,4 @@
-﻿import { z } from 'zod';
+import { z } from 'zod';
 import type { Timestamps } from './common.js';
 
 export function normalizeVin(raw: string | null | undefined): string | null {

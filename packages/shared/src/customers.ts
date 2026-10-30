@@ -1,4 +1,4 @@
-﻿import { z } from 'zod';
+import { z } from 'zod';
 import { PageQuery, type Timestamps } from './common.js';
 
 export const CustomerInput = z.object({
