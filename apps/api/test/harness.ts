@@ -4,6 +4,7 @@ import type { INestApplication } from '@nestjs/common';
 import { PostgreSqlContainer } from '@testcontainers/postgresql';
 import request from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { ThrowController } from './throw.controller';
 
 export type TestApp = {
   app: INestApplication;
@@ -18,18 +19,24 @@ export async function startTestApp(): Promise<TestApp> {
   const url = container.getConnectionUri();
   process.env.DATABASE_URL = url;
 
-  const apiRoot = path.resolve(__dirname, '..');
-  const prismaBin = path.join(apiRoot, 'node_modules', 'prisma', 'build', 'index.js');
-  execFileSync(process.execPath, [prismaBin, 'migrate', 'deploy'], {
-    cwd: apiRoot,
-    env: { ...process.env, DATABASE_URL: url },
-    stdio: 'pipe',
-  });
+  let app: INestApplication;
+  try {
+    const apiRoot = path.resolve(__dirname, '..');
+    const prismaBin = path.join(apiRoot, 'node_modules', 'prisma', 'build', 'index.js');
+    execFileSync(process.execPath, [prismaBin, 'migrate', 'deploy'], {
+      cwd: apiRoot,
+      env: { ...process.env, DATABASE_URL: url },
+      stdio: 'pipe',
+    });
 
-  // Import after DATABASE_URL is set so PrismaClient picks it up.
-  const { createApp } = await import('../src/app.module');
-  const app = await createApp();
-  await app.init();
+    // Import after DATABASE_URL is set so PrismaClient picks it up.
+    const { createApp } = await import('../src/app.module');
+    app = await createApp([ThrowController]);
+    await app.init();
+  } catch (err) {
+    await container.stop();
+    throw err;
+  }
   const prisma = app.get(PrismaService);
 
   return {

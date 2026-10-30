@@ -14,6 +14,21 @@ const STATUS_CODES: Record<number, ErrorCode> = {
   429: 'RATE_LIMITED',
 };
 
+/** Status of a 4xx HttpException or a plain error carrying `status`/`statusCode` (e.g. body-parser). */
+function clientErrorStatus(exception: unknown): number | undefined {
+  if (exception instanceof HttpException) {
+    const s = exception.getStatus();
+    return s >= 400 && s < 500 ? s : undefined;
+  }
+  if (typeof exception === 'object' && exception !== null) {
+    const e = exception as { status?: unknown; statusCode?: unknown };
+    for (const s of [e.status, e.statusCode]) {
+      if (typeof s === 'number' && s >= 400 && s < 500) return s;
+    }
+  }
+  return undefined;
+}
+
 @Catch()
 export class ErrorFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -26,13 +41,19 @@ export class ErrorFilter implements ExceptionFilter {
       return;
     }
 
-    if (exception instanceof HttpException && exception.getStatus() < 500) {
-      const status = exception.getStatus();
-      const code = STATUS_CODES[status];
-      if (code) {
-        res.status(status).json({ code, message: exception.message } satisfies ApiError);
-        return;
-      }
+    const status = clientErrorStatus(exception);
+    if (status !== undefined) {
+      const isParseError = (exception as { type?: unknown }).type === 'entity.parse.failed';
+      const code: ErrorCode = isParseError
+        ? 'VALIDATION_FAILED'
+        : (STATUS_CODES[status] ?? 'BAD_REQUEST');
+      const message = isParseError
+        ? 'Malformed request body'
+        : exception instanceof Error
+          ? exception.message
+          : 'Bad request';
+      res.status(status).json({ code, message } satisfies ApiError);
+      return;
     }
 
     const correlationId = randomUUID();

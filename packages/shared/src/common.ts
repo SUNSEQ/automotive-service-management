@@ -17,6 +17,7 @@ export type ErrorCode =
   | 'INVALID_CREDENTIALS'
   | 'PASSWORD_CHANGE_REQUIRED'
   | 'STALE_VERSION'
+  | 'BAD_REQUEST'
   | 'INTERNAL_ERROR';
 
 export type ApiError = {

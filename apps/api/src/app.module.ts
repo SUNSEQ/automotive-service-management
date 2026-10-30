@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { Module } from '@nestjs/common';
-import type { INestApplication } from '@nestjs/common';
+import type { INestApplication, Type } from '@nestjs/common';
 import cookieParser from 'cookie-parser';
 import { csrfMiddleware } from './common/csrf.middleware';
 import { ErrorFilter } from './common/error.filter';
@@ -14,8 +14,12 @@ import { PrismaModule } from './prisma/prisma.module';
 })
 export class AppModule {}
 
-export async function createApp(): Promise<INestApplication> {
-  const app = await NestFactory.create(AppModule, { logger: ['error', 'warn'] });
+/** `extraControllers` exists for the test harness only (e.g. a throwing route). */
+export async function createApp(extraControllers: Type<unknown>[] = []): Promise<INestApplication> {
+  @Module({ imports: [AppModule], controllers: extraControllers })
+  class RootModule {}
+
+  const app = await NestFactory.create(RootModule, { logger: ['error', 'warn'] });
   app.setGlobalPrefix('api');
   app.use(cookieParser());
   app.use(csrfMiddleware);
