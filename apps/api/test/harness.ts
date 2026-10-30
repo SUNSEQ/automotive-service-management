@@ -3,13 +3,29 @@ import path from 'node:path';
 import type { INestApplication } from '@nestjs/common';
 import { PostgreSqlContainer } from '@testcontainers/postgresql';
 import request from 'supertest';
+import type { Role } from '@asm/shared';
+import { hashPassword } from '../src/auth/password';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { TestController } from './test.controller';
 import { ThrowController } from './throw.controller';
+
+export type CreateUserOpts = {
+  role: Role;
+  locationIds?: string[];
+  email?: string;
+  password?: string;
+  mustChangePassword?: boolean;
+  active?: boolean;
+};
+export type CreatedUser = { id: string; email: string; password: string };
+type Agent = ReturnType<typeof request.agent>;
 
 export type TestApp = {
   app: INestApplication;
   prisma: PrismaService;
-  http: () => ReturnType<typeof request.agent>;
+  http: () => Agent;
+  createUser: (opts: CreateUserOpts) => Promise<CreatedUser>;
+  loginAs: (user: CreatedUser) => Promise<Agent>;
   reset: () => Promise<void>;
   stop: () => Promise<void>;
 };
@@ -31,18 +47,47 @@ export async function startTestApp(): Promise<TestApp> {
 
     // Import after DATABASE_URL is set so PrismaClient picks it up.
     const { createApp } = await import('../src/app.module');
-    app = await createApp([ThrowController]);
+    app = await createApp([ThrowController, TestController]);
     await app.init();
   } catch (err) {
     await container.stop();
     throw err;
   }
   const prisma = app.get(PrismaService);
+  const http = (): Agent => request.agent(app.getHttpServer()).set('X-Requested-With', 'asm');
+  let seq = 0;
 
   return {
     app,
     prisma,
-    http: () => request.agent(app.getHttpServer()).set('X-Requested-With', 'asm'),
+    http,
+    async createUser(opts) {
+      seq += 1;
+      const email = (opts.email ?? `user${seq}-${Date.now()}@example.com`).toLowerCase();
+      const password = opts.password ?? 'test password 123';
+      const user = await prisma.user.create({
+        data: {
+          name: `Test ${opts.role} ${seq}`,
+          email,
+          passwordHash: await hashPassword(password),
+          role: opts.role,
+          mustChangePassword: opts.mustChangePassword ?? false,
+          active: opts.active ?? true,
+          locations: { create: (opts.locationIds ?? []).map((locationId) => ({ locationId })) },
+        },
+      });
+      return { id: user.id, email, password };
+    },
+    async loginAs(user) {
+      const agent = http();
+      const res = await agent
+        .post('/api/auth/login')
+        .send({ email: user.email, password: user.password });
+      if (res.status !== 200) {
+        throw new Error(`loginAs failed: ${res.status} ${JSON.stringify(res.body)}`);
+      }
+      return agent;
+    },
     async reset() {
       const tables = await prisma.$queryRaw<{ tablename: string }[]>`
         SELECT tablename FROM pg_tables
