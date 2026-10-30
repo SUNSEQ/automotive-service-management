@@ -15,12 +15,16 @@
     "pretest:int": "pnpm --filter @asm/shared build && prisma generate",
     "test:int": "vitest run --config vitest.int.config.ts"
   },
+  "prisma": {
+    "seed": "tsx prisma/seed.ts"
+  },
   "dependencies": {
     "@asm/shared": "workspace:*",
     "@nestjs/common": "^11.2.8",
     "@nestjs/core": "^11.2.8",
     "@nestjs/platform-express": "^11.2.8",
     "@prisma/client": "^6.19.3",
+    "argon2": "^0.45.1",
     "cookie-parser": "^1.4.7",
     "pino": "^10.4.0",
     "reflect-metadata": "^0.2.2",
@@ -39,6 +43,7 @@
     "prisma": "^6.19.3",
     "supertest": "^7.3.1",
     "testcontainers": "^12.2.1",
+    "tsx": "^4.23.15",
     "typescript": "^5.6.0",
     "unplugin-swc": "^2.0.0",
     "vitest": "^3.2.7"
