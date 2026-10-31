@@ -5,6 +5,7 @@ import type { Location, LocationInput, SessionUser } from '@asm/shared';
 import { AuditService } from '../audit/audit.service';
 import { assertInScope, locationWhere, scopeFor } from '../auth/location-scope';
 import { conflict, notFound } from '../common/app-errors';
+import { isUuid } from '../common/uuid-param.pipe';
 import { PrismaService } from '../prisma/prisma.service';
 
 const AUDIT_ENTITY = 'Location';
@@ -35,6 +36,11 @@ function auditView(row: LocationRow): Omit<Location, 'createdAt' | 'updatedAt'> 
 
 function mapWriteError(err: unknown): unknown {
   if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+    const target = err.meta?.target;
+    const onCode = Array.isArray(target)
+      ? target.includes('code')
+      : typeof target === 'string' && target.includes('code');
+    if (!onCode) return err;
     return conflict('LOCATION_CODE_TAKEN', 'A location with this code already exists');
   }
   return err;
@@ -81,6 +87,8 @@ export class LocationsService {
     }
   }
 
+  // Scope is not asserted: the route is ADMIN-only and admins have all-location scope.
+  // Copy this with assertInScope for any non-admin route.
   async update(user: SessionUser, id: string, input: LocationInput): Promise<Location> {
     try {
       const row = await this.prisma.$transaction(async (tx) => {
@@ -103,8 +111,9 @@ export class LocationsService {
     }
   }
 
-  /** True when every id refers to an existing location. */
+  /** True when every id refers to an existing location; malformed ids yield false. */
   async exists(ids: string[]): Promise<boolean> {
+    if (!ids.every(isUuid)) return false;
     const unique = [...new Set(ids)];
     const count = await this.prisma.location.count({ where: { id: { in: unique } } });
     return count === unique.length;

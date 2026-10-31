@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import { LocationsService } from '../src/locations/locations.service';
 import { startTestApp, type TestApp } from './harness';
 
 let t: TestApp;
@@ -28,6 +29,17 @@ async function twoLocations(): Promise<{ a: string; b: string }> {
   const b = await t.prisma.location.create({ data: body('BBB', 'Bravo') });
   return { a: a.id, b: b.id };
 }
+
+describe('LocationsService.exists', () => {
+  test('empty, duplicate, unknown and malformed ids', async () => {
+    const { a } = await twoLocations();
+    const svc = t.app.get(LocationsService);
+    expect(await svc.exists([])).toBe(true);
+    expect(await svc.exists([a, a])).toBe(true);
+    expect(await svc.exists(['3f0c2a9e-8d54-4c1f-9a77-0d6b1c2e4f10'])).toBe(false);
+    expect(await svc.exists([a, 'not-a-uuid'])).toBe(false);
+  });
+});
 
 describe('locations', () => {
   test('advisor sees only assigned location; 404 for others', async () => {

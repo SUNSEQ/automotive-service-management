@@ -1,24 +1,13 @@
 import { Body, Controller, Get, Param, Post, Put } from '@nestjs/common';
-import type { PipeTransform } from '@nestjs/common';
-import { z } from 'zod';
 import { LocationInput } from '@asm/shared';
 import type { Location, SessionUser } from '@asm/shared';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { Roles } from '../auth/roles.decorator';
-import { notFound } from '../common/app-errors';
+import { ParseUuidPipe } from '../common/uuid-param.pipe';
 import { ZodPipe } from '../common/zod-pipe';
 import { LocationsService } from './locations.service';
 
-const uuid = z.string().uuid();
-
-/** Malformed ids are reported as missing rather than as validation errors. */
-const idPipe: PipeTransform<unknown, string> = {
-  transform(value) {
-    const result = uuid.safeParse(value);
-    if (!result.success) throw notFound();
-    return result.data;
-  },
-};
+const idPipe = new ParseUuidPipe();
 
 @Controller('locations')
 export class LocationsController {
