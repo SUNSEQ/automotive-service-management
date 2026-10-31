@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { Prisma, Customer as CustomerRow, Vehicle as VehicleRow } from '@prisma/client';
+import type { Prisma, Customer as CustomerRow } from '@prisma/client';
 import type {
   Customer,
   CustomerInput,
@@ -11,6 +11,7 @@ import type {
 import { AuditService } from '../audit/audit.service';
 import { notFound } from '../common/app-errors';
 import { PrismaService } from '../prisma/prisma.service';
+import { toVehicleDto } from '../vehicles/vehicle.dto';
 
 const AUDIT_ENTITY = 'Customer';
 
@@ -31,23 +32,6 @@ function toDto(row: CustomerRow): Customer {
     email: row.email ?? undefined,
     address: row.address ?? undefined,
     notes: row.notes ?? undefined,
-    createdAt: row.createdAt.toISOString(),
-    updatedAt: row.updatedAt.toISOString(),
-  };
-}
-
-function vehicleDto(row: VehicleRow): Vehicle {
-  return {
-    id: row.id,
-    customerId: row.customerId,
-    vin: row.vin,
-    year: row.year,
-    make: row.make,
-    model: row.model,
-    trim: row.trim ?? undefined,
-    licensePlate: row.licensePlate ?? undefined,
-    color: row.color ?? undefined,
-    lastMileage: row.lastMileage ?? undefined,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -128,7 +112,7 @@ export class CustomersService {
       include: { vehicles: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] } },
     });
     if (!row) throw notFound();
-    return { ...toDto(row), vehicles: row.vehicles.map(vehicleDto) };
+    return { ...toDto(row), vehicles: row.vehicles.map(toVehicleDto) };
   }
 
   create(actor: SessionUser, input: CustomerInput): Promise<Customer> {

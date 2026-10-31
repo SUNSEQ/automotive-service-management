@@ -86,6 +86,31 @@ describe('vehicles', () => {
     expect(rows.every((r) => r.vin === null)).toBe(true);
   });
 
+  test('PUT with blank vin clears an existing VIN to null', async () => {
+    const { http } = await advisor();
+    const c = await customer();
+    const v = await http
+      .post('/api/vehicles')
+      .send(veh(c.id, { vin: '1HGCM82633A004352' }))
+      .expect(201);
+    const upd = await http.put(`/api/vehicles/${v.body.id}`).send(veh(c.id, { vin: '' }));
+    expect(upd.status).toBe(200);
+    expect(upd.body.vin).toBeNull();
+    const row = await t.prisma.vehicle.findUniqueOrThrow({ where: { id: v.body.id } });
+    expect(row.vin).toBeNull();
+  });
+
+  test('malformed VINs (16 chars, containing O) -> 400 with fieldErrors.vin', async () => {
+    const { http } = await advisor();
+    const c = await customer();
+    for (const vin of ['1HGCM82633A00435', '1HGCM82633A00435O']) {
+      const res = await http.post('/api/vehicles').send(veh(c.id, { vin }));
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('VALIDATION_FAILED');
+      expect(res.body.fieldErrors.vin).toBeDefined();
+    }
+  });
+
   test('license plate stored uppercase without whitespace', async () => {
     const { http } = await advisor();
     const c = await customer();

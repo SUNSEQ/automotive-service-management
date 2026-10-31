@@ -5,25 +5,11 @@ import type { SessionUser, Vehicle, VehicleInput } from '@asm/shared';
 import { AuditService } from '../audit/audit.service';
 import { AppError, conflict, notFound } from '../common/app-errors';
 import { PrismaService } from '../prisma/prisma.service';
+import { toVehicleDto } from './vehicle.dto';
 
 const AUDIT_ENTITY = 'Vehicle';
 
-function toDto(row: VehicleRow): Vehicle {
-  return {
-    id: row.id,
-    customerId: row.customerId,
-    vin: row.vin,
-    year: row.year,
-    make: row.make,
-    model: row.model,
-    trim: row.trim ?? undefined,
-    licensePlate: row.licensePlate ?? undefined,
-    color: row.color ?? undefined,
-    lastMileage: row.lastMileage ?? undefined,
-    createdAt: row.createdAt.toISOString(),
-    updatedAt: row.updatedAt.toISOString(),
-  };
-}
+const toDto = toVehicleDto;
 
 function auditView(row: VehicleRow): Omit<Vehicle, 'id' | 'createdAt' | 'updatedAt'> {
   const dto: Partial<Vehicle> = toDto(row);
