@@ -1,16 +1,16 @@
-import { MantineProvider } from '@mantine/core';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
+import { ApiRequestError } from '../api/client';
+import { TestProviders } from '../test-utils';
 import { UserForm } from './UserForm';
 
 const locations = [{ id: '3f0c2a9e-8d54-4c1f-9a77-0d6b1c2e4f10', name: 'Main', code: 'MAIN' }];
 
-function setup() {
-  const onSubmit = vi.fn();
+function setup(onSubmit = vi.fn()) {
   render(
-    <MantineProvider>
+    <TestProviders>
       <UserForm mode="create" locations={locations} onSubmit={onSubmit} />
-    </MantineProvider>,
+    </TestProviders>,
   );
   return onSubmit;
 }
@@ -39,5 +39,17 @@ describe('UserForm', () => {
     fireEvent.click(screen.getByRole('button', { name: /create user/i }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalled());
     expect(onSubmit.mock.calls[0][0]).toMatchObject({ role: 'ADMIN', locationIds: [] });
+  });
+
+  test('400 without fieldErrors shows the server message at form level', async () => {
+    const onSubmit = vi
+      .fn()
+      .mockRejectedValue(
+        new ApiRequestError(400, { code: 'VALIDATION_FAILED', message: 'Something is off' }),
+      );
+    setup(onSubmit);
+    fillBasics('a-long-temp-password');
+    fireEvent.click(screen.getByRole('button', { name: /create user/i }));
+    expect(await screen.findByText('Something is off')).toBeInTheDocument();
   });
 });

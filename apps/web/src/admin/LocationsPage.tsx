@@ -14,8 +14,9 @@ import {
 } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { zodResolver } from 'mantine-form-zod-resolver';
-import { useCallback, useEffect, useState } from 'react';
-import { api, ApiRequestError, fieldErrorsFrom } from '../api/client';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { api, ApiRequestError, applyServerError } from '../api/client';
 import {
   bpsToPercentString,
   centsToDollarString,
@@ -37,13 +38,12 @@ type FormValues = {
 
 function LocationForm({
   initial,
-  formError,
   onSubmit,
 }: {
   initial: Location | null;
-  formError: string | null;
   onSubmit(input: LocationInput): Promise<void>;
 }) {
+  const [formError, setFormError] = useState<string | null>(null);
   const form = useForm<FormValues>({
     initialValues: {
       name: initial?.name ?? '',
@@ -79,6 +79,7 @@ function LocationForm({
   });
 
   const submit = form.onSubmit(async (v) => {
+    setFormError(null);
     try {
       await onSubmit({
         name: v.name,
@@ -91,11 +92,10 @@ function LocationForm({
         active: v.active,
       });
     } catch (err) {
-      const fe = fieldErrorsFrom(err);
-      if (fe.taxRateBps) fe.taxRate = fe.taxRateBps;
-      if (fe.laborRateCents) fe.laborRate = fe.laborRateCents;
-      form.setErrors(fe);
-      if (!(err instanceof ApiRequestError)) throw err;
+      applyServerError(err, Object.keys(form.values), form.setErrors, setFormError, {
+        taxRateBps: 'taxRate',
+        laborRateCents: 'laborRate',
+      });
     }
   });
 
@@ -132,43 +132,33 @@ function LocationForm({
 }
 
 export function LocationsPage() {
-  const [locations, setLocations] = useState<Location[]>([]);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
   const [editing, setEditing] = useState<Location | 'new' | null>(null);
-  const [formError, setFormError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      setLocations(await api<Location[]>('GET', '/locations'));
-      setLoadError(null);
-    } catch (err) {
-      setLoadError(err instanceof ApiRequestError ? err.error.message : 'Unable to load locations');
-    }
-  }, []);
+  const query = useQuery({
+    queryKey: ['locations'],
+    queryFn: () => api<Location[]>('GET', '/locations'),
+  });
+  const locations = query.data ?? [];
+  const loadError = query.error
+    ? query.error instanceof ApiRequestError
+      ? query.error.error.message
+      : 'Unable to load locations'
+    : null;
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const saveMutation = useMutation({
+    mutationFn: (input: LocationInput) =>
+      editing === 'new'
+        ? api<Location>('POST', '/locations', input)
+        : api<Location>('PUT', `/locations/${(editing as Location).id}`, input),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['locations'] }),
+  });
 
-  const close = () => {
-    setEditing(null);
-    setFormError(null);
-  };
+  const close = () => setEditing(null);
 
   const save = async (input: LocationInput) => {
-    setFormError(null);
-    try {
-      if (editing === 'new') await api<Location>('POST', '/locations', input);
-      else if (editing) await api<Location>('PUT', `/locations/${editing.id}`, input);
-    } catch (err) {
-      if (err instanceof ApiRequestError && err.status !== 400) {
-        setFormError(err.error.message);
-        return;
-      }
-      throw err;
-    }
+    await saveMutation.mutateAsync(input);
     close();
-    await load();
   };
 
   return (
@@ -216,11 +206,7 @@ export function LocationsPage() {
         title={editing === 'new' ? 'New location' : 'Edit location'}
       >
         {editing !== null && (
-          <LocationForm
-            initial={editing === 'new' ? null : editing}
-            formError={formError}
-            onSubmit={save}
-          />
+          <LocationForm initial={editing === 'new' ? null : editing} onSubmit={save} />
         )}
       </Modal>
     </Stack>

@@ -50,3 +50,29 @@ export function fieldErrorsFrom(err: unknown): Record<string, string> {
     Object.entries(err.error.fieldErrors).map(([k, v]) => [k, v.join(', ')]),
   );
 }
+
+/**
+ * Applies a failed submit to a form: maps fieldErrors onto known fields and, when none of
+ * them is visible (or there are none), falls back to the server message at form level.
+ * Non-API errors become a generic message. Never rethrows.
+ */
+export function applyServerError(
+  err: unknown,
+  fieldNames: readonly string[],
+  setFieldErrors: (errors: Record<string, string>) => void,
+  setFormError: (message: string) => void,
+  /** Server field name -> form field name, when they differ. */
+  aliases: Record<string, string> = {},
+): void {
+  if (!(err instanceof ApiRequestError)) {
+    setFormError('Unable to reach the server');
+    return;
+  }
+  const visible = Object.fromEntries(
+    Object.entries(fieldErrorsFrom(err))
+      .map(([k, v]): [string, string] => [aliases[k] ?? k, v])
+      .filter(([k]) => fieldNames.includes(k)),
+  );
+  if (Object.keys(visible).length > 0) setFieldErrors(visible);
+  else setFormError(err.error.message);
+}

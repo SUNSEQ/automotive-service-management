@@ -3,7 +3,8 @@ import type { User, UserCreateInput as UserCreateValues } from '@asm/shared';
 import { Alert, Button, MultiSelect, NativeSelect, Stack, Switch, TextInput } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { zodResolver } from 'mantine-form-zod-resolver';
-import { ApiRequestError, fieldErrorsFrom } from '../api/client';
+import { useState } from 'react';
+import { applyServerError } from '../api/client';
 
 export type LocationOption = { id: string; name: string; code: string };
 
@@ -20,12 +21,12 @@ type Props = {
   mode: 'create' | 'edit';
   locations: LocationOption[];
   initial?: User;
-  formError?: string | null;
   /** Receives values already validated; locationIds is [] for ADMIN. */
   onSubmit(values: UserFormValues): Promise<void> | void;
 };
 
-export function UserForm({ mode, locations, initial, formError, onSubmit }: Props) {
+export function UserForm({ mode, locations, initial, onSubmit }: Props) {
+  const [formError, setFormError] = useState<string | null>(null);
   const form = useForm<UserFormValues>({
     initialValues: {
       name: initial?.name ?? '',
@@ -41,11 +42,11 @@ export function UserForm({ mode, locations, initial, formError, onSubmit }: Prop
   const isAdmin = form.values.role === 'ADMIN';
 
   const submit = form.onSubmit(async (values) => {
+    setFormError(null);
     try {
       await onSubmit({ ...values, locationIds: values.role === 'ADMIN' ? [] : values.locationIds });
     } catch (err) {
-      if (err instanceof ApiRequestError) form.setErrors(fieldErrorsFrom(err));
-      else throw err;
+      applyServerError(err, Object.keys(form.values), form.setErrors, setFormError);
     }
   });
 

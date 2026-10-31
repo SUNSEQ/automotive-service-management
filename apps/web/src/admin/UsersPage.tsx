@@ -14,8 +14,9 @@ import {
 } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
-import { useCallback, useEffect, useState } from 'react';
-import { api, ApiRequestError } from '../api/client';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { api, ApiRequestError, applyServerError } from '../api/client';
 import { toCreatePayload, UserForm } from './UserForm';
 import type { UserFormValues } from './UserForm';
 
@@ -23,13 +24,8 @@ const PAGE_SIZE = 25;
 
 type Dialog = { kind: 'create' } | { kind: 'edit'; user: User } | { kind: 'reset'; user: User };
 
-function ResetPasswordForm({
-  formError,
-  onSubmit,
-}: {
-  formError: string | null;
-  onSubmit(password: string): Promise<void>;
-}) {
+function ResetPasswordForm({ onSubmit }: { onSubmit(password: string): Promise<void> }) {
+  const [formError, setFormError] = useState<string | null>(null);
   const [pw, setPw] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -44,8 +40,16 @@ function ResetPasswordForm({
         }
         setError(null);
         setBusy(true);
+        setFormError(null);
         try {
           await onSubmit(pw);
+        } catch (err) {
+          applyServerError(
+            err,
+            ['temporaryPassword'],
+            (fe) => setError(fe.temporaryPassword ?? null),
+            setFormError,
+          );
         } finally {
           setBusy(false);
         }
@@ -69,63 +73,62 @@ function ResetPasswordForm({
 }
 
 export function UsersPage() {
-  const [users, setUsers] = useState<User[]>([]);
-  const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
+  const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
-  const [debounced] = useDebouncedValue(search, 300);
-  const [locations, setLocations] = useState<Location[]>([]);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [debounced] = useDebouncedValue(search.trim(), 300);
+  // The page is tied to the term it was chosen under, so a new term implies page 1
+  // in the same render (no request is made with the new term and the old page).
+  const [pageState, setPageState] = useState({ term: '', page: 1 });
+  const page = pageState.term === debounced ? pageState.page : 1;
   const [dialog, setDialog] = useState<Dialog | null>(null);
-  const [formError, setFormError] = useState<string | null>(null);
 
-  useEffect(() => {
-    setPage(1);
-  }, [debounced]);
+  const locationsQuery = useQuery({
+    queryKey: ['locations'],
+    queryFn: () => api<Location[]>('GET', '/locations'),
+  });
+  const locations = locationsQuery.data ?? [];
 
-  useEffect(() => {
-    api<Location[]>('GET', '/locations')
-      .then(setLocations)
-      .catch(() => setLoadError('Unable to load locations'));
-  }, []);
+  const usersQuery = useQuery({
+    queryKey: ['users', { q: debounced, page, pageSize: PAGE_SIZE }],
+    queryFn: () => {
+      const qs = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
+      if (debounced) qs.set('q', debounced);
+      return api<Page<User>>('GET', `/users?${qs.toString()}`);
+    },
+    placeholderData: keepPreviousData,
+  });
+  const users = usersQuery.data?.items ?? [];
+  const total = usersQuery.data?.total ?? 0;
+  const loadError =
+    usersQuery.error || locationsQuery.error
+      ? usersQuery.error instanceof ApiRequestError
+        ? usersQuery.error.error.message
+        : 'Unable to load data'
+      : null;
 
-  const load = useCallback(async () => {
-    const qs = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
-    if (debounced.trim()) qs.set('q', debounced.trim());
-    try {
-      const res = await api<Page<User>>('GET', `/users?${qs.toString()}`);
-      setUsers(res.items);
-      setTotal(res.total);
-      setLoadError(null);
-    } catch (err) {
-      setLoadError(err instanceof ApiRequestError ? err.error.message : 'Unable to load users');
-    }
-  }, [page, debounced]);
+  const close = () => setDialog(null);
+  const invalidateUsers = () => queryClient.invalidateQueries({ queryKey: ['users'] });
 
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const close = () => {
-    setDialog(null);
-    setFormError(null);
-  };
-
-  /** Runs a mutation; shows server messages for non-400 errors, rethrows 400 for field mapping. */
-  const run = async (fn: () => Promise<unknown>) => {
-    setFormError(null);
-    try {
-      await fn();
-    } catch (err) {
-      if (err instanceof ApiRequestError && err.status !== 400) {
-        setFormError(err.error.message);
-        return;
-      }
-      throw err;
-    }
-    close();
-    await load();
-  };
+  const createMutation = useMutation({
+    mutationFn: (v: UserFormValues) => api<User>('POST', '/users', toCreatePayload(v)),
+    onSuccess: invalidateUsers,
+  });
+  const editMutation = useMutation({
+    mutationFn: ({ id, v }: { id: string; v: UserFormValues }) =>
+      api<User>('PATCH', `/users/${id}`, {
+        name: v.name,
+        email: v.email,
+        role: v.role,
+        locationIds: v.locationIds,
+        active: v.active,
+      }),
+    onSuccess: invalidateUsers,
+  });
+  const resetMutation = useMutation({
+    mutationFn: ({ id, temporaryPassword }: { id: string; temporaryPassword: string }) =>
+      api<void>('POST', `/users/${id}/reset-password`, { temporaryPassword }),
+    onSuccess: invalidateUsers,
+  });
 
   const locationName = (id: string) => locations.find((l) => l.id === id)?.code ?? id;
   const locationOptions = locations.map(({ id, name, code }) => ({ id, name, code }));
@@ -190,7 +193,11 @@ export function UsersPage() {
         </Table.Tbody>
       </Table>
       {total > PAGE_SIZE && (
-        <Pagination value={page} onChange={setPage} total={Math.ceil(total / PAGE_SIZE)} />
+        <Pagination
+          value={page}
+          onChange={(p) => setPageState({ term: debounced, page: p })}
+          total={Math.ceil(total / PAGE_SIZE)}
+        />
       )}
 
       <Modal opened={dialog?.kind === 'create'} onClose={close} title="New user">
@@ -198,10 +205,10 @@ export function UsersPage() {
           <UserForm
             mode="create"
             locations={locationOptions}
-            formError={formError}
-            onSubmit={(v: UserFormValues) =>
-              run(() => api<User>('POST', '/users', toCreatePayload(v)))
-            }
+            onSubmit={async (v) => {
+              await createMutation.mutateAsync(v);
+              close();
+            }}
           />
         )}
       </Modal>
@@ -211,33 +218,21 @@ export function UsersPage() {
             mode="edit"
             initial={dialog.user}
             locations={locationOptions}
-            formError={formError}
-            onSubmit={(v: UserFormValues) =>
-              run(() =>
-                api<User>('PATCH', `/users/${dialog.user.id}`, {
-                  name: v.name,
-                  email: v.email,
-                  role: v.role,
-                  locationIds: v.locationIds,
-                  active: v.active,
-                }),
-              )
-            }
+            onSubmit={async (v) => {
+              await editMutation.mutateAsync({ id: dialog.user.id, v });
+              close();
+            }}
           />
         )}
       </Modal>
       <Modal opened={dialog?.kind === 'reset'} onClose={close} title="Reset password">
         {dialog?.kind === 'reset' && (
           <ResetPasswordForm
-            formError={formError}
-            onSubmit={(temporaryPassword) =>
-              run(async () => {
-                await api<void>('POST', `/users/${dialog.user.id}/reset-password`, {
-                  temporaryPassword,
-                });
-                notifications.show({ message: `Password reset for ${dialog.user.name}` });
-              })
-            }
+            onSubmit={async (temporaryPassword) => {
+              await resetMutation.mutateAsync({ id: dialog.user.id, temporaryPassword });
+              notifications.show({ message: `Password reset for ${dialog.user.name}` });
+              close();
+            }}
           />
         )}
       </Modal>
