@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import type { SessionUser } from '@asm/shared';
+import { AuditService } from '../audit/audit.service';
 import { AppError } from '../common/app-errors';
 import { PrismaService } from '../prisma/prisma.service';
 import { LoginRateLimiter } from './login-rate-limiter';
@@ -20,7 +21,10 @@ export class AuthService {
   /** Verified against when the email is unknown, so timing does not reveal account existence. */
   private dummyHash: Promise<string> | undefined;
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+  ) {}
 
   async login(
     email: string,
@@ -85,12 +89,22 @@ export class AuthService {
       throw invalidCredentials();
     }
     const passwordHash = await hashPassword(newPassword);
-    await this.prisma.$transaction([
-      this.prisma.user.update({
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
         where: { id: userId },
         data: { passwordHash, mustChangePassword: false },
-      }),
-      this.prisma.session.deleteMany({ where: { userId, id: { not: currentSessionId } } }),
-    ]);
+      });
+      await tx.session.deleteMany({ where: { userId, id: { not: currentSessionId } } });
+      // passwordHash is stripped by AuditService; `passwordChanged` keeps the event visible
+      // even when mustChangePassword was already false.
+      await this.audit.record(tx, {
+        userId,
+        entityType: 'User',
+        entityId: userId,
+        action: 'UPDATE',
+        before: { mustChangePassword: user.mustChangePassword },
+        after: { mustChangePassword: false, passwordChanged: true },
+      });
+    });
   }
 }

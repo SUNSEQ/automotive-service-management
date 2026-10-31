@@ -1,11 +1,12 @@
 import { expect, test, vi } from 'vitest';
 import { AuthService } from './auth.service';
+import type { AuditService } from '../audit/audit.service';
 import type { PrismaService } from '../prisma/prisma.service';
 
 function setup() {
   const deleteMany = vi.fn();
   const prisma = { session: { deleteMany } } as unknown as PrismaService;
-  return { svc: new AuthService(prisma), deleteMany };
+  return { svc: new AuthService(prisma, {} as AuditService), deleteMany };
 }
 
 test('logout without a session id throws 401 and deletes nothing', async () => {

@@ -3,6 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import { Module } from '@nestjs/common';
 import type { INestApplication, Type } from '@nestjs/common';
 import cookieParser from 'cookie-parser';
+import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { csrfMiddleware } from './common/csrf.middleware';
 import { ErrorFilter } from './common/error.filter';
@@ -10,7 +11,7 @@ import { HealthController } from './health/health.controller';
 import { PrismaModule } from './prisma/prisma.module';
 
 @Module({
-  imports: [PrismaModule, AuthModule],
+  imports: [PrismaModule, AuditModule, AuthModule],
   controllers: [HealthController],
 })
 export class AppModule {}
