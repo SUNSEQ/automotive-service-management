@@ -17,7 +17,7 @@ beforeEach(async () => {
 
 async function makeCustomer() {
   return t.prisma.customer.create({
-    data: { firstName: 'Ada', lastName: 'Lovelace', phone: '555-0100' },
+    data: { firstName: 'Ada', lastName: 'Lovelace', phone: '555-0100', phoneDigits: '5550100' },
   });
 }
 const vehicleBase = { year: 2020, make: 'Toyota', model: 'Corolla' };

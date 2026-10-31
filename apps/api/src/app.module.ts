@@ -7,13 +7,14 @@ import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { csrfMiddleware } from './common/csrf.middleware';
 import { ErrorFilter } from './common/error.filter';
+import { CustomersModule } from './customers/customers.module';
 import { HealthController } from './health/health.controller';
 import { LocationsModule } from './locations/locations.module';
 import { UsersModule } from './users/users.module';
 import { PrismaModule } from './prisma/prisma.module';
 
 @Module({
-  imports: [PrismaModule, AuditModule, AuthModule, LocationsModule, UsersModule],
+  imports: [PrismaModule, AuditModule, AuthModule, LocationsModule, UsersModule, CustomersModule],
   controllers: [HealthController],
 })
 export class AppModule {}
