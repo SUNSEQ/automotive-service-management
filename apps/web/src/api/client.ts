@@ -34,8 +34,11 @@ export async function api<T>(method: HttpMethod, path: string, body?: unknown): 
   } catch {
     error = { code: 'INTERNAL_ERROR', message: res.statusText || 'Request failed' };
   }
-  if (res.status === 401 && path !== '/auth/login') {
+  if (res.status === 401 && error.code === 'UNAUTHENTICATED') {
     window.dispatchEvent(new Event('asm:unauthenticated'));
+  }
+  if (res.status === 403 && error.code === 'PASSWORD_CHANGE_REQUIRED') {
+    window.dispatchEvent(new Event('asm:password-change-required'));
   }
   throw new ApiRequestError(res.status, error);
 }

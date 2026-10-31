@@ -46,13 +46,24 @@ describe('api client', () => {
     expect(handler).toHaveBeenCalledTimes(1);
   });
 
-  it('does not dispatch asm:unauthenticated for 401 from /auth/login', async () => {
-    mockFetch(401, { code: 'INVALID_CREDENTIALS', message: 'bad' });
+  it('does not dispatch asm:unauthenticated for 401 INVALID_CREDENTIALS (login or change-password)', async () => {
     const handler = vi.fn();
     window.addEventListener('asm:unauthenticated', handler);
-    await expect(api('POST', '/auth/login', {})).rejects.toBeInstanceOf(ApiRequestError);
+    for (const path of ['/auth/login', '/auth/change-password']) {
+      mockFetch(401, { code: 'INVALID_CREDENTIALS', message: 'bad' });
+      await expect(api('POST', path, {})).rejects.toBeInstanceOf(ApiRequestError);
+    }
     window.removeEventListener('asm:unauthenticated', handler);
     expect(handler).not.toHaveBeenCalled();
+  });
+
+  it('dispatches asm:password-change-required on 403 PASSWORD_CHANGE_REQUIRED', async () => {
+    mockFetch(403, { code: 'PASSWORD_CHANGE_REQUIRED', message: 'change it' });
+    const handler = vi.fn();
+    window.addEventListener('asm:password-change-required', handler);
+    await expect(api('GET', '/customers')).rejects.toBeInstanceOf(ApiRequestError);
+    window.removeEventListener('asm:password-change-required', handler);
+    expect(handler).toHaveBeenCalledTimes(1);
   });
 
   it('returns undefined on 204', async () => {

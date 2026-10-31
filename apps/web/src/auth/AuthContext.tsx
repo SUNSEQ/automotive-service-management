@@ -39,6 +39,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('asm:unauthenticated', onUnauth);
   }, []);
 
+  useEffect(() => {
+    const onPwRequired = () => void refresh().catch(() => undefined);
+    window.addEventListener('asm:password-change-required', onPwRequired);
+    return () => window.removeEventListener('asm:password-change-required', onPwRequired);
+  }, [refresh]);
+
   const login = useCallback(async (input: LoginInput) => {
     setUser(await api<SessionUser>('POST', '/auth/login', input));
   }, []);
