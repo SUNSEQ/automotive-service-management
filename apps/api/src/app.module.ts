@@ -8,10 +8,11 @@ import { AuthModule } from './auth/auth.module';
 import { csrfMiddleware } from './common/csrf.middleware';
 import { ErrorFilter } from './common/error.filter';
 import { HealthController } from './health/health.controller';
+import { LocationsModule } from './locations/locations.module';
 import { PrismaModule } from './prisma/prisma.module';
 
 @Module({
-  imports: [PrismaModule, AuditModule, AuthModule],
+  imports: [PrismaModule, AuditModule, AuthModule, LocationsModule],
   controllers: [HealthController],
 })
 export class AppModule {}
