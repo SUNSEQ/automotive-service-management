@@ -12,9 +12,18 @@ import { HealthController } from './health/health.controller';
 import { LocationsModule } from './locations/locations.module';
 import { UsersModule } from './users/users.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { VehiclesModule } from './vehicles/vehicles.module';
 
 @Module({
-  imports: [PrismaModule, AuditModule, AuthModule, LocationsModule, UsersModule, CustomersModule],
+  imports: [
+    PrismaModule,
+    AuditModule,
+    AuthModule,
+    LocationsModule,
+    UsersModule,
+    CustomersModule,
+    VehiclesModule,
+  ],
   controllers: [HealthController],
 })
 export class AppModule {}
