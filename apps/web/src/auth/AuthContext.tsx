@@ -1,4 +1,5 @@
 import type { LoginInput, SessionUser } from '@asm/shared';
+import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { api, ApiRequestError } from '../api/client';
@@ -15,6 +16,7 @@ export type AuthState = {
 const AuthContext = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<SessionUser | null>(null);
   const [ready, setReady] = useState(false);
 
@@ -34,10 +36,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   useEffect(() => {
-    const onUnauth = () => setUser(null);
+    const onUnauth = () => {
+      queryClient.clear();
+      setUser(null);
+    };
     window.addEventListener('asm:unauthenticated', onUnauth);
     return () => window.removeEventListener('asm:unauthenticated', onUnauth);
-  }, []);
+  }, [queryClient]);
 
   useEffect(() => {
     const onPwRequired = () => void refresh().catch(() => undefined);
@@ -53,9 +58,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await api<void>('POST', '/auth/logout');
     } finally {
+      // Shared front-counter PCs: never show the previous user's cached data.
+      queryClient.clear();
       setUser(null);
     }
-  }, []);
+  }, [queryClient]);
 
   const value = useMemo(
     () => ({ ready, user, login, logout, refresh }),

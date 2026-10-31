@@ -5,7 +5,8 @@ import { ChangePasswordPage } from './pages/ChangePasswordPage';
 import { LoginPage } from './pages/LoginPage';
 import { LocationsPage } from './admin/LocationsPage';
 import { UsersPage } from './admin/UsersPage';
-import { Placeholder } from './pages/Placeholder';
+import { CustomerDetailPage } from './customers/CustomerDetailPage';
+import { CustomersPage } from './customers/CustomersPage';
 
 export function AppRoutes() {
   return (
@@ -14,8 +15,8 @@ export function AppRoutes() {
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
           <Route path="/change-password" element={<ChangePasswordPage />} />
-          <Route path="/customers" element={<Placeholder title="Customers" />} />
-          <Route path="/customers/:id" element={<Placeholder title="Customer" />} />
+          <Route path="/customers" element={<CustomersPage />} />
+          <Route path="/customers/:id" element={<CustomerDetailPage />} />
           <Route element={<RequireAuth roles={['ADMIN']} />}>
             <Route path="/admin/locations" element={<LocationsPage />} />
             <Route path="/admin/users" element={<UsersPage />} />
