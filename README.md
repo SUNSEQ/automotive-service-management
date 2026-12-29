@@ -43,9 +43,12 @@ pnpm lint
 pnpm typecheck
 pnpm test        # unit tests
 pnpm test:int    # integration tests (Testcontainers, Docker required)
-docker compose --profile app up -d --build
+docker compose --profile app down -v && docker compose --profile app up -d --build --wait
 pnpm --filter web exec playwright install chromium   # once
 pnpm --filter web test:e2e                           # end-to-end against http://localhost:8080
 ```
+
+Always start the E2E from a fresh stack (`down -v` first): the test changes the seeded admin's
+password and creates location `NO`, so it cannot be re-run against the same database.
 
 CI (`.github/workflows/ci.yml`) runs all of the above on pull requests and pushes to `main`.
