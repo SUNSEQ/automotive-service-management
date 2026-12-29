@@ -9,6 +9,7 @@
     "predev": "pnpm --filter @asm/shared build && prisma generate",
     "dev": "nest start --watch",
     "start": "node dist/main.js",
+    "pretypecheck": "pnpm --filter @asm/shared build && prisma generate",
     "typecheck": "tsc --noEmit",
     "pretest": "pnpm --filter @asm/shared build && prisma generate",
     "test": "vitest run --passWithNoTests",

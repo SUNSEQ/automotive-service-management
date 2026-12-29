@@ -34,6 +34,11 @@ export async function createApp(extraControllers: Type<unknown>[] = []): Promise
   class RootModule {}
 
   const app = await NestFactory.create(RootModule, { logger: ['error', 'warn'] });
+  if (process.env.NODE_ENV === 'production') {
+    // Runs behind nginx: trust exactly one proxy hop so req.ip is the real client
+    // (login rate limiting is per IP).
+    app.getHttpAdapter().getInstance().set('trust proxy', 1);
+  }
   app.setGlobalPrefix('api');
   app.use(cookieParser());
   app.use(csrfMiddleware);
