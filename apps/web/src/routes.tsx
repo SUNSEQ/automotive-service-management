@@ -8,6 +8,7 @@ import { LocationsPage } from './admin/LocationsPage';
 import { UsersPage } from './admin/UsersPage';
 import { CustomerDetailPage } from './customers/CustomerDetailPage';
 import { CustomersPage } from './customers/CustomersPage';
+import { InvoicesPage } from './invoices/InvoicesPage';
 import { NewWorkOrderPage } from './work-orders/NewWorkOrderPage';
 import { WorkOrderPage } from './work-orders/WorkOrderPage';
 import { WorkOrdersPage } from './work-orders/WorkOrdersPage';
@@ -27,6 +28,9 @@ export function AppRoutes() {
           <Route path="/work-orders/:id" element={<WorkOrderPage />} />
           <Route element={<RequireAuth roles={['ADMIN', 'MANAGER', 'ADVISOR']} />}>
             <Route path="/work-orders/new" element={<NewWorkOrderPage />} />
+          </Route>
+          <Route element={<RequireAuth roles={['ADMIN', 'MANAGER', 'ADVISOR']} />}>
+            <Route path="/invoices" element={<InvoicesPage />} />
           </Route>
           <Route element={<RequireAuth roles={['ADMIN']} />}>
             <Route path="/admin/locations" element={<LocationsPage />} />

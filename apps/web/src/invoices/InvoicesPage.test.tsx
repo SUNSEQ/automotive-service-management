@@ -1,0 +1,77 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { TestProviders } from '../test-utils';
+import { InvoicesPage } from './InvoicesPage';
+
+vi.mock('../auth/LocationContext', () => ({
+  useCurrentLocation: () => ({ locationId: 'loc-1', setLocationId: () => undefined }),
+}));
+
+const row = (n: number, balanceCents: number, status: string) => ({
+  id: `i${n}`,
+  number: `MAIN-INV-${1000 + n}`,
+  issuedAt: '2026-12-30T10:00:00.000Z',
+  workOrder: { id: `w${n}`, number: `MAIN-${1000 + n}` },
+  customerName: 'Ada Lovelace',
+  totalCents: 20000,
+  balanceCents,
+  status,
+});
+
+afterEach(() => vi.restoreAllMocks());
+
+function setup(total: number) {
+  const urls: string[] = [];
+  vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+    urls.push(String(input));
+    return Promise.resolve(
+      new Response(
+        JSON.stringify({
+          items: [row(1, 14748, 'PARTLY_PAID'), row(2, 0, 'PAID')],
+          total,
+          page: 1,
+          pageSize: 25,
+        }),
+        { status: 200 },
+      ),
+    );
+  });
+  render(
+    <TestProviders>
+      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <InvoicesPage />
+      </MemoryRouter>
+    </TestProviders>,
+  );
+  return urls;
+}
+
+describe('InvoicesPage', () => {
+  test('renders rows with links, money and status badges; defaults to Outstanding', async () => {
+    const urls = setup(2);
+    expect(await screen.findByText('MAIN-INV-1001')).toBeInTheDocument();
+    expect(screen.getByText('$147.48')).toBeInTheDocument();
+    expect(within(screen.getByRole('table')).getByText('Partly paid')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'MAIN-1001' })).toHaveAttribute(
+      'href',
+      '/work-orders/w1',
+    );
+    await waitFor(() => expect(urls[0]).toContain('status=OUTSTANDING'));
+    expect(urls[0]).toContain('locationId=loc-1');
+  });
+
+  test('changing status to Paid refetches with status=PAID on page 1', async () => {
+    const urls = setup(60);
+    await screen.findByText('MAIN-INV-1001');
+    fireEvent.click(screen.getByRole('button', { name: '2' }));
+    await waitFor(() => expect(urls.some((u) => u.includes('page=2'))).toBe(true));
+    fireEvent.click(screen.getByRole('textbox', { name: 'Status' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Paid' }));
+    await waitFor(() => {
+      const last = urls[urls.length - 1] ?? '';
+      expect(last).toContain('status=PAID');
+      expect(last).toContain('page=1');
+    });
+  });
+});

@@ -27,6 +27,9 @@ export function AppLayout() {
                   label={user?.role === 'TECHNICIAN' ? 'My jobs' : 'Work orders'}
                   w="auto"
                 />
+                {user?.role !== 'TECHNICIAN' && (
+                  <NavLink component={Link} to="/invoices" label="Invoices" w="auto" />
+                )}
                 {user?.role === 'ADMIN' && (
                   <>
                     <NavLink component={Link} to="/admin/locations" label="Locations" w="auto" />

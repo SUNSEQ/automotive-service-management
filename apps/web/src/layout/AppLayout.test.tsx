@@ -53,4 +53,14 @@ describe('AppLayout nav', () => {
     );
     expect(screen.queryByRole('link', { name: 'My jobs' })).not.toBeInTheDocument();
   });
+
+  test('Invoices link shows for advisor and hides for technician', () => {
+    role = 'ADVISOR';
+    renderLayout();
+    expect(screen.getByRole('link', { name: 'Invoices' })).toHaveAttribute('href', '/invoices');
+    cleanup();
+    role = 'TECHNICIAN';
+    renderLayout();
+    expect(screen.queryByRole('link', { name: 'Invoices' })).not.toBeInTheDocument();
+  });
 });

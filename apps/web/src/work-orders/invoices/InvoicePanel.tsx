@@ -3,18 +3,12 @@ import { Anchor, Badge, Button, Group, Modal, Stack, Table, Text, Title } from '
 import { useState } from 'react';
 import { api } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
+import { INVOICE_STATUS_LABEL } from '../../invoices/status';
 import { formatCurrency } from '../../money';
 import type { RunMutation } from '../api';
 import { InvoiceHistory } from './InvoiceHistory';
 import { PaymentForm } from './PaymentForm';
 import { VoidInvoiceModal } from './VoidInvoiceModal';
-
-const STATUS_LABEL = {
-  UNPAID: 'Unpaid',
-  PARTLY_PAID: 'Partly paid',
-  PAID: 'Paid',
-  VOID: 'Void',
-} as const;
 
 /** Mirrors the API role lists: ADMIN and MANAGER delete payments and void invoices. */
 const MANAGER_ROLES = ['ADMIN', 'MANAGER'];
@@ -36,7 +30,7 @@ export function InvoicePanel({ order, run }: { order: WorkOrderDetail; run: RunM
         <Stack gap="xs">
           <Group>
             <Title order={3}>{`Invoice ${active.number}`}</Title>
-            <Badge>{STATUS_LABEL[active.status]}</Badge>
+            <Badge>{INVOICE_STATUS_LABEL[active.status]}</Badge>
             <Text size="sm">{`Issued ${new Date(active.issuedAt).toLocaleDateString()}`}</Text>
             <Anchor
               href={`/api/work-orders/${order.id}/invoices/${active.id}/invoice.pdf`}

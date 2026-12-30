@@ -60,6 +60,7 @@ function useCacheDetail() {
   return async (detail: WorkOrderDetail) => {
     queryClient.setQueryData(['work-order', detail.id], detail);
     await queryClient.invalidateQueries({ queryKey: ['work-orders'] });
+    await queryClient.invalidateQueries({ queryKey: ['invoices'] });
   };
 }
 
