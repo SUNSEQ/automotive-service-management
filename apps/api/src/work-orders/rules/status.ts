@@ -1,10 +1,14 @@
 import type { WorkOrderStatus } from '@asm/shared';
 
-/** Phase 2a transitions. COMPLETED to INVOICED and the void belong to 2b. */
+/**
+ * Transitions through the transitions route. COMPLETED to IN_PROGRESS is the reopen.
+ * INVOICED is never reachable here: only the invoice issue and void code change it.
+ */
 const ALLOWED: Readonly<Record<string, readonly WorkOrderStatus[]>> = {
   ESTIMATE: ['APPROVED', 'CANCELLED'],
   APPROVED: ['IN_PROGRESS', 'CANCELLED'],
   IN_PROGRESS: ['COMPLETED', 'CANCELLED'],
+  COMPLETED: ['IN_PROGRESS'],
 };
 
 export function canTransition(from: WorkOrderStatus, to: WorkOrderStatus): boolean {

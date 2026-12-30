@@ -74,6 +74,14 @@ export class VehiclesService {
     return this.prisma.vehicle.findUnique({ where: { id }, select: { customerId: true } });
   }
 
+  /** VIN for invoice snapshots. */
+  async findVin(
+    id: string,
+    db: Prisma.TransactionClient | PrismaService = this.prisma,
+  ): Promise<{ vin: string | null } | null> {
+    return db.vehicle.findUnique({ where: { id }, select: { vin: true } });
+  }
+
   /**
    * Raises lastMileage to `mileage` if higher; audits only when the value changes.
    * The raise is one conditional UPDATE, so concurrent writers can never lower it.

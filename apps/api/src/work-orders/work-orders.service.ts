@@ -19,6 +19,7 @@ import { LocationsService } from '../locations/locations.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { UsersService } from '../users/users.service';
 import { VehiclesService } from '../vehicles/vehicles.service';
+import { invoiceInclude, toInvoice } from './invoices/invoice.dto';
 import { allocateNumber } from './numbering';
 import { canTransition, completionProblems, needsReapproval } from './rules/status';
 import { toDetail, toSummary, workOrderInclude } from './work-order.dto';
@@ -71,7 +72,18 @@ export class WorkOrdersService {
       include: workOrderInclude,
     });
     if (!row) throw notFound();
-    return toDetail(row, viewer);
+    // Technicians never see invoice data, so it is not even read for them.
+    const invoices =
+      viewer.role === 'TECHNICIAN'
+        ? []
+        : (
+            await db.invoice.findMany({
+              where: { workOrderId: id },
+              include: invoiceInclude,
+              orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }],
+            })
+          ).map(toInvoice);
+    return toDetail(row, viewer, invoices);
   }
 
   /**
@@ -265,6 +277,9 @@ export class WorkOrdersService {
           throw conflict('REAPPROVAL_REQUIRED', 'The total increased; approve the changes first');
         }
         data.completedAt = new Date();
+      } else if (input.to === 'IN_PROGRESS' && before.status === 'COMPLETED') {
+        // Reopen: approvedTotalCents is kept so a higher total still needs re-approval.
+        data.completedAt = null;
       }
       const after = await tx.workOrder.update({ where: { id }, data });
       await this.audit.record(tx, {

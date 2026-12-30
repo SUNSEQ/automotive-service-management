@@ -118,6 +118,10 @@ export type PartLineUpdateInput = z.infer<typeof PartLineUpdateInput>;
 export const VersionQuery = z.object({ version: z.coerce.number().int().min(1) });
 export type VersionQuery = z.infer<typeof VersionQuery>;
 
+/**
+ * `to: 'INVOICED'` is always refused (409 INVALID_TRANSITION): only POST /work-orders/:id/invoices
+ * invoices an order. `to: 'IN_PROGRESS'` on a COMPLETED order is the reopen.
+ */
 export const TransitionInput = z.object({ version, to: WorkOrderStatus });
 export type TransitionInput = z.infer<typeof TransitionInput>;
 

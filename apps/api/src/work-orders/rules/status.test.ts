@@ -9,6 +9,7 @@ describe('canTransition', () => {
     ['ESTIMATE', 'CANCELLED'],
     ['APPROVED', 'CANCELLED'],
     ['IN_PROGRESS', 'CANCELLED'],
+    ['COMPLETED', 'IN_PROGRESS'],
   ] as const)('%s -> %s is allowed', (from, to) => {
     expect(canTransition(from, to)).toBe(true);
   });
@@ -20,6 +21,8 @@ describe('canTransition', () => {
     ['ESTIMATE', 'INVOICED'],
     ['ESTIMATE', 'COMPLETED'],
     ['COMPLETED', 'CANCELLED'],
+    ['COMPLETED', 'INVOICED'],
+    ['INVOICED', 'COMPLETED'],
   ] as const)('%s -> %s is refused', (from, to) => {
     expect(canTransition(from, to)).toBe(false);
   });

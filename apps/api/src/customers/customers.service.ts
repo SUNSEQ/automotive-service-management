@@ -122,6 +122,14 @@ export class CustomersService {
     return (await this.prisma.customer.count({ where: { id } })) > 0;
   }
 
+  /** Billing address for invoice snapshots. */
+  async findAddress(
+    id: string,
+    db: Prisma.TransactionClient | PrismaService = this.prisma,
+  ): Promise<{ address: string | null } | null> {
+    return db.customer.findUnique({ where: { id }, select: { address: true } });
+  }
+
   create(actor: SessionUser, input: CustomerInput): Promise<Customer> {
     return this.prisma.$transaction(async (tx) => {
       const created = await tx.customer.create({ data: fields(input) });

@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import type {
+  Invoice,
   Job,
   LaborLine,
   PartLine,
@@ -75,6 +76,22 @@ function totalsOf(row: WorkOrderRow): WorkOrderTotals {
   return computeTotals(lines, row.location.taxRateBps);
 }
 
+/** "First Last (Company)". */
+export const customerLabel = (c: {
+  firstName: string;
+  lastName: string;
+  companyName: string | null;
+}): string => `${c.firstName} ${c.lastName}` + (c.companyName ? ` (${c.companyName})` : '');
+
+/** "Year Make Model · PLATE". */
+export const vehicleLabel = (v: {
+  year: number;
+  make: string;
+  model: string;
+  licensePlate: string | null;
+}): string =>
+  `${v.year} ${v.make} ${v.model}` + (v.licensePlate ? ` \u00b7 ${v.licensePlate}` : '');
+
 function summaryOf(row: WorkOrderRow, totals: WorkOrderTotals): WorkOrderSummary {
   return {
     id: row.id,
@@ -83,15 +100,11 @@ function summaryOf(row: WorkOrderRow, totals: WorkOrderTotals): WorkOrderSummary
     locationId: row.locationId,
     customer: {
       id: row.customerId,
-      name:
-        `${row.customer.firstName} ${row.customer.lastName}` +
-        (row.customer.companyName ? ` (${row.customer.companyName})` : ''),
+      name: customerLabel(row.customer),
     },
     vehicle: {
       id: row.vehicleId,
-      label:
-        `${row.vehicle.year} ${row.vehicle.make} ${row.vehicle.model}` +
-        (row.vehicle.licensePlate ? ` \u00b7 ${row.vehicle.licensePlate}` : ''),
+      label: vehicleLabel(row.vehicle),
     },
     advisor: { id: row.advisor.id, name: row.advisor.name },
     promisedAt: row.promisedAt?.toISOString() ?? null,
@@ -105,7 +118,12 @@ export function toSummary(row: WorkOrderRow): WorkOrderSummary {
   return summaryOf(row, totalsOf(row));
 }
 
-export function toDetail(row: WorkOrderRow, viewer: SessionUser): WorkOrderDetail {
+/** `invoices` must already be empty for technicians; the caller does not even query them. */
+export function toDetail(
+  row: WorkOrderRow,
+  viewer: SessionUser,
+  invoices: Invoice[] = [],
+): WorkOrderDetail {
   const totals = totalsOf(row);
   const jobs: Job[] = row.jobs.map((job) => ({
     id: job.id,
@@ -126,6 +144,6 @@ export function toDetail(row: WorkOrderRow, viewer: SessionUser): WorkOrderDetai
     approvedTotalCents: row.approvedTotalCents,
     totals,
     jobs,
-    invoices: [], // filled by Phase 2b Task 3
+    invoices,
   };
 }
