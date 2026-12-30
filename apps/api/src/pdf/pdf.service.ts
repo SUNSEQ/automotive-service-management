@@ -13,10 +13,16 @@ export class PdfService implements OnModuleDestroy {
         // Inside the container Chromium runs as a non-root user without its own sandbox.
         args: executablePath ? ['--no-sandbox'] : [],
       });
-      // A failed launch must not be cached; the next render tries again.
-      launching.catch(() => {
-        if (this.browser === launching) this.browser = null;
-      });
+      // A failed launch, or a Chromium that later dies, must not stay cached; the next render relaunches.
+      launching.then(
+        (b) =>
+          b.on('disconnected', () => {
+            if (this.browser === launching) this.browser = null;
+          }),
+        () => {
+          if (this.browser === launching) this.browser = null;
+        },
+      );
       this.browser = launching;
     }
     return this.browser;
@@ -36,7 +42,8 @@ export class PdfService implements OnModuleDestroy {
         margin: { top: '12mm', right: '12mm', bottom: '12mm', left: '12mm' },
       });
     } finally {
-      await context.close();
+      // A close failure must not mask the render error.
+      await context.close().catch(() => undefined);
     }
   }
 

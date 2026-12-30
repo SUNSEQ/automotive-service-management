@@ -69,6 +69,6 @@ describe('estimate pdf', () => {
     expect(c.status).toBe(200);
     const res = await f.http.advisor.get(`/api/work-orders/${o.id}/estimate.pdf`);
     expect(res.status).toBe(409);
-    expect(res.body.error?.code ?? res.body.code).toBe('ESTIMATE_UNAVAILABLE');
+    expect(res.body.code).toBe('ESTIMATE_UNAVAILABLE');
   });
 });
