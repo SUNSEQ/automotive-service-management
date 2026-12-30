@@ -1,8 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import type { IssueInvoiceInput, SessionUser, WorkOrderDetail } from '@asm/shared';
+import { isReceivedOnAllowed } from '@asm/shared';
+import type {
+  IssueInvoiceInput,
+  PaymentCreateInput,
+  SessionUser,
+  VersionQuery,
+  VoidInvoiceInput,
+  WorkOrderDetail,
+} from '@asm/shared';
 import { AuditService } from '../../audit/audit.service';
-import { conflict, notFound } from '../../common/app-errors';
+import { AppError, conflict, notFound } from '../../common/app-errors';
 import { CustomersService } from '../../customers/customers.service';
 import { LocationsService } from '../../locations/locations.service';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -93,6 +101,137 @@ export class InvoicesService {
         action: 'UPDATE',
         before: { status: before.status },
         after: { status: 'INVOICED' },
+      });
+      return this.orders.loadDetail(tx, workOrderId, actor);
+    });
+  }
+
+  /** The invoice must belong to this order; call after lockForUpdate. */
+  private async findInvoice(tx: Prisma.TransactionClient, workOrderId: string, invoiceId: string) {
+    const invoice = await tx.invoice.findFirst({ where: { id: invoiceId, workOrderId } });
+    if (!invoice) throw notFound();
+    return invoice;
+  }
+
+  recordPayment(
+    actor: SessionUser,
+    workOrderId: string,
+    invoiceId: string,
+    input: PaymentCreateInput,
+  ): Promise<WorkOrderDetail> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.orders.lockForUpdate(tx, workOrderId, input.version, actor);
+      const invoice = await this.findInvoice(tx, workOrderId, invoiceId);
+      if (invoice.voidedAt) throw conflict('INVOICE_VOID', 'This invoice is void');
+      if (!isReceivedOnAllowed(input.receivedOn, new Date())) {
+        throw new AppError(400, 'VALIDATION_FAILED', 'Request validation failed', {
+          receivedOn: ['Date is too far in the future'],
+        });
+      }
+      if (input.amountCents > invoice.totalCents - invoice.paidCents) {
+        throw conflict('OVERPAYMENT', 'The payment is more than the balance due');
+      }
+      const payment = await tx.payment.create({
+        data: {
+          invoiceId,
+          method: input.method,
+          amountCents: input.amountCents,
+          reference: input.reference ?? null,
+          receivedOn: new Date(`${input.receivedOn}T00:00:00Z`),
+          recordedById: actor.id,
+        },
+      });
+      await tx.invoice.update({
+        where: { id: invoiceId },
+        data: { paidCents: { increment: input.amountCents } },
+      });
+      await this.audit.record(tx, {
+        userId: actor.id,
+        entityType: 'Payment',
+        entityId: payment.id,
+        action: 'CREATE',
+        after: {
+          invoiceId,
+          method: payment.method,
+          amountCents: payment.amountCents,
+          reference: payment.reference,
+          receivedOn: input.receivedOn,
+        },
+      });
+      return this.orders.loadDetail(tx, workOrderId, actor);
+    });
+  }
+
+  deletePayment(
+    actor: SessionUser,
+    workOrderId: string,
+    invoiceId: string,
+    paymentId: string,
+    query: VersionQuery,
+  ): Promise<WorkOrderDetail> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.orders.lockForUpdate(tx, workOrderId, query.version, actor);
+      await this.findInvoice(tx, workOrderId, invoiceId);
+      const payment = await tx.payment.findFirst({ where: { id: paymentId, invoiceId } });
+      if (!payment) throw notFound();
+      await tx.payment.delete({ where: { id: paymentId } });
+      await tx.invoice.update({
+        where: { id: invoiceId },
+        data: { paidCents: { decrement: payment.amountCents } },
+      });
+      await this.audit.record(tx, {
+        userId: actor.id,
+        entityType: 'Payment',
+        entityId: paymentId,
+        action: 'DELETE',
+        before: {
+          invoiceId,
+          method: payment.method,
+          amountCents: payment.amountCents,
+          reference: payment.reference,
+          receivedOn: payment.receivedOn.toISOString().slice(0, 10),
+        },
+      });
+      return this.orders.loadDetail(tx, workOrderId, actor);
+    });
+  }
+
+  /** Voids an invoice that has no payments and returns the order to COMPLETED. */
+  voidInvoice(
+    actor: SessionUser,
+    workOrderId: string,
+    invoiceId: string,
+    input: VoidInvoiceInput,
+  ): Promise<WorkOrderDetail> {
+    return this.prisma.$transaction(async (tx) => {
+      const before = await this.orders.lockForUpdate(tx, workOrderId, input.version, actor);
+      const invoice = await this.findInvoice(tx, workOrderId, invoiceId);
+      if (invoice.voidedAt) throw conflict('INVOICE_VOID', 'This invoice is already void');
+      const payments = await tx.payment.count({ where: { invoiceId } });
+      if (payments > 0 || invoice.paidCents > 0) {
+        throw conflict('INVOICE_HAS_PAYMENTS', 'Delete the payments before voiding this invoice');
+      }
+      const voidedAt = new Date();
+      await tx.invoice.update({
+        where: { id: invoiceId },
+        data: { voidedAt, voidedById: actor.id, voidReason: input.reason },
+      });
+      await tx.workOrder.update({ where: { id: workOrderId }, data: { status: 'COMPLETED' } });
+      await this.audit.record(tx, {
+        userId: actor.id,
+        entityType: 'Invoice',
+        entityId: invoiceId,
+        action: 'UPDATE',
+        before: { voidedAt: null, voidedById: null, voidReason: null },
+        after: { voidedAt: voidedAt.toISOString(), voidedById: actor.id, voidReason: input.reason },
+      });
+      await this.audit.record(tx, {
+        userId: actor.id,
+        entityType: 'WorkOrder',
+        entityId: workOrderId,
+        action: 'UPDATE',
+        before: { status: before.status },
+        after: { status: 'COMPLETED' },
       });
       return this.orders.loadDetail(tx, workOrderId, actor);
     });
