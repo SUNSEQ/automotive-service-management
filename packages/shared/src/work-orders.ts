@@ -17,7 +17,9 @@ const isoDateTime = z.string().datetime({ offset: true });
 
 function atMostDecimals(value: number, decimals: number): boolean {
   const scale = 10 ** decimals;
-  return Math.abs(value * scale - Math.round(value * scale)) < 1e-6;
+  const rounded = Math.round(value * scale);
+  // Must be representable at the stored precision (nonzero) and match the input.
+  return rounded >= 1 && Math.abs(value * scale - rounded) < 1e-6;
 }
 
 const hours = z
@@ -85,7 +87,12 @@ export const LaborLineUpdateInput = laborFields.partial().extend({ version });
 export type LaborLineUpdateInput = z.infer<typeof LaborLineUpdateInput>;
 
 const partFields = z.object({
-  partNumber: z.string().trim().max(50).optional(),
+  partNumber: z
+    .string()
+    .trim()
+    .max(50)
+    .transform((v) => (v === '' ? undefined : v))
+    .optional(),
   description: z.string().trim().min(1).max(200),
   quantity,
   unitCostCents: cents,
