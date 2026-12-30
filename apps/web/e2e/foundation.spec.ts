@@ -1,8 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-
-const ADMIN_EMAIL = process.env.SEED_ADMIN_EMAIL ?? 'admin@example.com';
-const ADMIN_PASSWORD = process.env.SEED_ADMIN_PASSWORD ?? 'ChangeMe-Admin-1';
-const ADMIN_NEW_PASSWORD = 'Admin-New-Password-1';
+import { loginAsAdmin } from './admin-login';
 
 const run = Date.now().toString(36);
 const ADVISOR_EMAIL = `advisor-${run}@example.com`;
@@ -26,9 +23,8 @@ async function changePassword(page: Page, current: string, next: string) {
 }
 
 test('foundation flow: admin setup, advisor works customers, access control', async ({ page }) => {
-  // 1. Seeded admin is forced to change password, then lands on Customers.
-  await login(page, ADMIN_EMAIL, ADMIN_PASSWORD);
-  await changePassword(page, ADMIN_PASSWORD, ADMIN_NEW_PASSWORD);
+  // 1. Seeded admin logs in (forced password change if this is a fresh stack).
+  await loginAsAdmin(page);
 
   // 2. Admin creates location North (NO) and an advisor assigned to it.
   await page.goto('/admin/locations');

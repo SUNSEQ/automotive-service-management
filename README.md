@@ -65,6 +65,33 @@ pnpm --filter web dev
 The seed creates the first location and admin user from `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`,
 `SEED_LOCATION_NAME`, `SEED_LOCATION_CODE` (2-4 uppercase letters). It is idempotent and runs automatically in the API container.
 
+## Work orders
+
+Advisors, managers and admins open a work order from a vehicle row on the customer page ("New work
+order"), then work it through the status flow:
+
+1. **Estimate**: add jobs, each with labor lines (hours x rate) and part lines (quantity x price).
+   Totals and tax are calculated by the server; the page only shows them. "Print estimate" renders
+   the order as a PDF.
+2. **Approved** (customer agreed to the estimate), **In progress** (work started), **Completed**.
+   An order can be cancelled until it is completed. Completed and cancelled orders are read-only.
+
+**Re-approval.** Approving records the approved total. If lines are added or changed afterwards so
+the total goes above it, a yellow "Re-approval needed" banner appears and the order cannot be
+completed. Call the customer, then press "Customer approved changes" to record the new total.
+
+**Technician visibility.** A technician sees only orders that have at least one job assigned to
+them, at their own locations. Any other order is "not found" for them, and an order disappears from
+their list when its job is reassigned. Technicians never see part costs.
+
+**Chromium for estimate PDFs.** The API renders estimates with Chromium (`playwright-core`). The
+Docker image installs it. On a fresh machine, install it once before running the integration tests
+(`pnpm test:int`) and the E2E suite:
+
+```sh
+pnpm --filter web exec playwright install chromium
+```
+
 ## Tests
 
 ```sh
@@ -78,7 +105,10 @@ pnpm --filter web exec playwright install chromium   # once
 pnpm --filter web test:e2e                           # end-to-end against http://localhost:8080
 ```
 
-Always start the E2E from a fresh stack (`down -v` first): the test changes the seeded admin's
-password and creates location `NO`, so it cannot be re-run against the same database.
+Always start the full E2E from a fresh stack (`down -v` first): `foundation.spec.ts` creates location
+`NO`, so it cannot be re-run against the same database. Both specs sign in through
+`e2e/admin-login.ts`, which completes the seeded admin's forced password change to
+`E2E_ADMIN_PASSWORD` (default `E2E-Admin-Pass-1`) or, if that already happened, logs in with it.
+`service-workflow.spec.ts` can be re-run on its own against the same stack.
 
 CI (`.github/workflows/ci.yml`) runs all of the above on pull requests and pushes to `main`.
