@@ -60,7 +60,7 @@ const printedAt = new Date('2026-12-31T00:00:00Z');
 
 describe('renderInvoiceHtml', () => {
   test('escapes the snapshot customer and payment reference', () => {
-    const html = renderInvoiceHtml(invoice, printedAt);
+    const html = renderInvoiceHtml(invoice, printedAt, 'UTC');
     expect(html).toContain('O&#39;Brien &amp; Sons &lt;b&gt;Ltd&lt;/b&gt;');
     expect(html).not.toContain('<b>Ltd</b>');
     expect(html).toContain('&lt;img src=x&gt;');
@@ -68,7 +68,7 @@ describe('renderInvoiceHtml', () => {
   });
 
   test('void stamp and reason only when void', () => {
-    expect(renderInvoiceHtml(invoice, printedAt)).not.toContain('class="void-stamp"');
+    expect(renderInvoiceHtml(invoice, printedAt, 'UTC')).not.toContain('class="void-stamp"');
     const voided: Invoice = {
       ...invoice,
       paidCents: 0,
@@ -78,14 +78,14 @@ describe('renderInvoiceHtml', () => {
       voidReason: 'Wrong <vehicle>',
       payments: [],
     };
-    const html = renderInvoiceHtml(voided, printedAt);
+    const html = renderInvoiceHtml(voided, printedAt, 'UTC');
     expect(html).toContain('class="void-stamp"');
     expect(html).toContain('>VOID<');
     expect(html).toContain('Wrong &lt;vehicle&gt;');
   });
 
   test('shows number, total, paid, balance, VIN and issue date', () => {
-    const html = renderInvoiceHtml(invoice, printedAt);
+    const html = renderInvoiceHtml(invoice, printedAt, 'UTC');
     expect(html).toContain('<h1>Invoice</h1>');
     expect(html).toContain('DT-INV-1001');
     expect(html).toContain('$197.48');
@@ -94,5 +94,19 @@ describe('renderInvoiceHtml', () => {
     expect(html).toContain('1HGCM82633A004352');
     expect(html).toContain('2026-12-30');
     expect(html).toContain('2026-12-29');
+  });
+
+  test('issue and printed dates are local to the shop time zone, not UTC', () => {
+    const late: Invoice = { ...invoice, issuedAt: '2026-12-31T01:00:00.000Z' };
+    const html = renderInvoiceHtml(late, new Date('2026-12-31T01:30:00Z'), 'America/Los_Angeles');
+    expect(html).toContain('<td><strong>Issued</strong></td><td>2026-12-30</td>');
+    expect(html).toContain('Printed 2026-12-30');
+    expect(html).not.toContain('2026-12-31');
+  });
+
+  test('payment method shows its label, not the enum value', () => {
+    const html = renderInvoiceHtml(invoice, printedAt, 'UTC');
+    expect(html).toContain('<td>Check</td>');
+    expect(html).not.toContain('CHECK');
   });
 });

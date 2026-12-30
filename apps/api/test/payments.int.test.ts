@@ -160,16 +160,24 @@ describe('record payment', () => {
 });
 
 describe('delete payment', () => {
-  test('advisor 403; manager 200, paidCents drops, DELETE audit has amount and method', async () => {
+  const delUrl = (o: Order, paymentId: string) =>
+    `${base(o)}/invoices/${o.invoices[0].id}/payments/${paymentId}/delete`;
+
+  test('advisor 403; manager 200, paidCents drops, DELETE audit has full payment and reason', async () => {
     const f = await makeFixture(t);
     let o = await invoicedOrder(f);
-    o = (await pay(f, o, { amountCents: 7000, method: 'CARD' })).body;
+    o = (await pay(f, o, { amountCents: 7000, method: 'CARD', reference: 'R-1' })).body;
     const p = o.invoices[0].payments[0];
-    const url = `${base(o)}/invoices/${o.invoices[0].id}/payments/${p.id}?version=${o.version}`;
-    const denied = await f.http.advisor.delete(url);
+    const row = await t.prisma.payment.findUniqueOrThrow({ where: { id: p.id } });
+    const denied = await f.http.advisor
+      .post(delUrl(o, p.id))
+      .send({ version: o.version, reason: 'Duplicate' });
     expect(denied.status).toBe(403);
-    const res = await f.http.manager.delete(url);
+    const res = await f.http.manager
+      .post(delUrl(o, p.id))
+      .send({ version: o.version, reason: '  Entered twice  ' });
     expect(res.status).toBe(200);
+    expect(res.body.version).toBe(o.version + 1);
     expect(res.body.invoices[0].paidCents).toBe(0);
     expect(res.body.invoices[0].payments).toHaveLength(0);
     expect(res.body.invoices[0].status).toBe('UNPAID');
@@ -177,17 +185,56 @@ describe('delete payment', () => {
       where: { entityType: 'Payment', entityId: p.id, action: 'DELETE' },
     });
     expect(audit).toHaveLength(1);
-    const before = (audit[0].changes as { before: { amountCents: number; method: string } }).before;
-    expect(before.amountCents).toBe(7000);
-    expect(before.method).toBe('CARD');
+    expect(audit[0].userId).toBe(f.manager.id);
+    const changes = audit[0].changes as {
+      before: Record<string, unknown>;
+      after: Record<string, unknown>;
+    };
+    expect(changes.before).toEqual({
+      invoiceId: o.invoices[0].id,
+      method: 'CARD',
+      amountCents: 7000,
+      reference: 'R-1',
+      receivedOn: today(),
+      recordedById: f.advisor.id,
+      createdAt: row.createdAt.toISOString(),
+    });
+    expect(changes.after).toEqual({ reason: 'Entered twice' });
+  });
+
+  test('blank or missing reason: 400, nothing deleted', async () => {
+    const f = await makeFixture(t);
+    let o = await invoicedOrder(f);
+    o = (await pay(f, o)).body;
+    const p = o.invoices[0].payments[0];
+    const blank = await f.http.manager
+      .post(delUrl(o, p.id))
+      .send({ version: o.version, reason: '   ' });
+    expect(blank.status).toBe(400);
+    expect(blank.body.code).toBe('VALIDATION_FAILED');
+    const missing = await f.http.manager.post(delUrl(o, p.id)).send({ version: o.version });
+    expect(missing.status).toBe(400);
+    expect(await t.prisma.payment.count({ where: { id: p.id } })).toBe(1);
+  });
+
+  test('the old DELETE route is gone: 404', async () => {
+    const f = await makeFixture(t);
+    let o = await invoicedOrder(f);
+    o = (await pay(f, o)).body;
+    const p = o.invoices[0].payments[0];
+    const res = await f.http.manager.delete(
+      `${base(o)}/invoices/${o.invoices[0].id}/payments/${p.id}?version=${o.version}`,
+    );
+    expect(res.status).toBe(404);
+    expect(await t.prisma.payment.count({ where: { id: p.id } })).toBe(1);
   });
 
   test('payment not on this invoice: 404', async () => {
     const f = await makeFixture(t);
     const o = await invoicedOrder(f);
-    const res = await f.http.manager.delete(
-      `${base(o)}/invoices/${o.invoices[0].id}/payments/00000000-0000-4000-8000-000000000000?version=${o.version}`,
-    );
+    const res = await f.http.manager
+      .post(delUrl(o, '00000000-0000-4000-8000-000000000000'))
+      .send({ version: o.version, reason: 'x' });
     expect(res.status).toBe(404);
   });
 });
@@ -203,9 +250,11 @@ describe('void invoice', () => {
     expect(blocked.status).toBe(409);
     expect(blocked.body.code).toBe('INVOICE_HAS_PAYMENTS');
     o = (
-      await f.http.manager.delete(
-        `${base(o)}/invoices/${o.invoices[0].id}/payments/${o.invoices[0].payments[0].id}?version=${o.version}`,
-      )
+      await f.http.manager
+        .post(
+          `${base(o)}/invoices/${o.invoices[0].id}/payments/${o.invoices[0].payments[0].id}/delete`,
+        )
+        .send({ version: o.version, reason: 'Wrong invoice' })
     ).body;
     const res = await f.http.manager
       .post(voidUrl(o))
@@ -275,9 +324,9 @@ describe('technician', () => {
     expect((await pay(f, o, {}, 't1')).status).toBe(403);
     expect(
       (
-        await f.http.t1.delete(
-          `${inv}/payments/00000000-0000-4000-8000-000000000000?version=${o.version}`,
-        )
+        await f.http.t1
+          .post(`${inv}/payments/00000000-0000-4000-8000-000000000000/delete`)
+          .send({ version: o.version, reason: 'x' })
       ).status,
     ).toBe(403);
     expect(

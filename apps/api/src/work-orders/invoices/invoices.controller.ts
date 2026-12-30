@@ -1,14 +1,15 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import {
+  DeletePaymentInput,
   InvoiceListQuery,
   IssueInvoiceInput,
   PaymentCreateInput,
-  VersionQuery,
   VoidInvoiceInput,
 } from '@asm/shared';
 import type { InvoiceSummary, Page, SessionUser, WorkOrderDetail } from '@asm/shared';
 import { CurrentUser } from '../../auth/current-user.decorator';
+import { appTimeZone } from '../../common/time-zone';
 import { Roles } from '../../auth/roles.decorator';
 import { ParseUuidPipe } from '../../common/uuid-param.pipe';
 import { ZodPipe } from '../../common/zod-pipe';
@@ -34,12 +35,13 @@ export class InvoicesController {
     @Res() res: Response,
   ): Promise<void> {
     const invoice = await this.invoices.findForPdf(user, id, invoiceId);
-    const pdf = await this.pdf.render(renderInvoiceHtml(invoice, new Date()));
+    const pdf = await this.pdf.render(renderInvoiceHtml(invoice, new Date(), appTimeZone()));
     res
       .status(200)
       .set({
         'Content-Type': 'application/pdf',
         'Content-Disposition': `inline; filename="invoice-${invoice.number}.pdf"`,
+        'Cache-Control': 'no-store',
       })
       .send(pdf);
   }
@@ -63,16 +65,18 @@ export class InvoicesController {
     return this.invoices.recordPayment(user, id, invoiceId, body);
   }
 
+  /** POST with a body (not DELETE) so the reason never lands in URLs or access logs. */
   @Roles('ADMIN', 'MANAGER')
-  @Delete(':invoiceId/payments/:paymentId')
+  @Post(':invoiceId/payments/:paymentId/delete')
+  @HttpCode(200)
   deletePayment(
     @CurrentUser() user: SessionUser,
     @Param('id', idPipe) id: string,
     @Param('invoiceId', idPipe) invoiceId: string,
     @Param('paymentId', idPipe) paymentId: string,
-    @Query(new ZodPipe(VersionQuery)) query: VersionQuery,
+    @Body(new ZodPipe(DeletePaymentInput)) body: DeletePaymentInput,
   ): Promise<WorkOrderDetail> {
-    return this.invoices.deletePayment(user, id, invoiceId, paymentId, query);
+    return this.invoices.deletePayment(user, id, invoiceId, paymentId, body);
   }
 
   @Roles('ADMIN', 'MANAGER')

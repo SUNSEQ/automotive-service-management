@@ -9,6 +9,7 @@ import {
 } from '@asm/shared';
 import type { Page, SessionUser, WorkOrderDetail, WorkOrderSummary } from '@asm/shared';
 import { CurrentUser } from '../auth/current-user.decorator';
+import { appTimeZone } from '../common/time-zone';
 import { Roles } from '../auth/roles.decorator';
 import { ParseUuidPipe } from '../common/uuid-param.pipe';
 import { ZodPipe } from '../common/zod-pipe';
@@ -56,13 +57,14 @@ export class WorkOrdersController {
   ): Promise<void> {
     const { location, detail } = await this.orders.estimateView(user, id);
     const pdf = await this.pdf.render(
-      renderEstimateHtml({ location, detail, printedAt: new Date() }),
+      renderEstimateHtml({ location, detail, printedAt: new Date(), timeZone: appTimeZone() }),
     );
     res
       .status(200)
       .set({
         'Content-Type': 'application/pdf',
         'Content-Disposition': `inline; filename="estimate-${detail.number}.pdf"`,
+        'Cache-Control': 'no-store',
       })
       .send(pdf);
   }

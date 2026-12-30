@@ -7,6 +7,7 @@ import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { csrfMiddleware } from './common/csrf.middleware';
 import { ErrorFilter } from './common/error.filter';
+import { appTimeZone } from './common/time-zone';
 import { CustomersModule } from './customers/customers.module';
 import { HealthController } from './health/health.controller';
 import { LocationsModule } from './locations/locations.module';
@@ -42,6 +43,8 @@ function trustProxyHops(): number {
 
 /** `extraControllers` exists for the test harness only (e.g. a throwing route). */
 export async function createApp(extraControllers: Type<unknown>[] = []): Promise<INestApplication> {
+  appTimeZone(); // Validate APP_TIME_ZONE at startup: a bad value fails fast, not at print time.
+
   @Module({ imports: [AppModule], controllers: extraControllers })
   class RootModule {}
 

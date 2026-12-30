@@ -46,6 +46,10 @@ When an outer TLS proxy sits in front of the web container:
 - Set `TRUST_PROXY_HOPS` in `.env` to the number of proxies in front of the API (nginx plus each
   outer proxy; default `1` is nginx alone).
 
+Set `APP_TIME_ZONE` in `.env` to the shop's IANA time zone (for example `America/Chicago`; default
+`UTC`). Dates printed on invoices and estimates (issued, printed) use it, so an invoice issued in
+the evening is not dated the next day. The API refuses to start if the name is not a valid zone.
+
 Postgres is published on `127.0.0.1:5432` only.
 
 ## Develop locally
@@ -87,10 +91,12 @@ completed. Call the customer, then press "Customer approved changes" to record t
 amount, the date received and an optional reference. The form defaults to the remaining balance and
 to today's date in the browser's time zone. A payment larger than the balance is refused
 (overpayment), and so is a received-on date more than a day ahead. The invoice shows Unpaid, Partly
-paid or Paid, derived from the payments.
+paid or Paid, derived from the payments. A $0.00 invoice counts as Paid.
 
-**Voiding and deleting.** Managers and admins can delete a payment and void an invoice. A void needs a
-reason and is allowed only once the invoice has no payments, so delete payments first. Voiding
+**Voiding and deleting.** Managers and admins can delete a payment and void an invoice. Both need a
+reason, which is kept in the audit log with who did it and when; a deleted payment's audit entry
+also keeps the full payment (amount, method, reference, dates, who recorded it). A void is allowed
+only once the invoice has no payments, so delete payments first. Voiding
 returns the order to Completed, and the voided invoice stays in the order's history. Issuing again
 creates a new invoice with the next number.
 

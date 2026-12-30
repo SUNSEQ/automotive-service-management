@@ -31,6 +31,7 @@ async function invoice(
   voided: boolean,
   issuedAt: Date,
   locationId = f.A.id,
+  totalCents = 10000,
 ) {
   const res = await f.http.advisor.post('/api/work-orders').send(body(f));
   expect(res.status).toBe(201);
@@ -42,10 +43,10 @@ async function invoice(
       issuedAt,
       issuedById: f.advisor.id,
       laborCents: 0,
-      partsCents: 10000,
-      taxableCents: 10000,
+      partsCents: totalCents,
+      taxableCents: totalCents,
       taxCents: 0,
-      totalCents: 10000,
+      totalCents,
       taxRateBps: 0,
       paidCents,
       snapshot: { customer: { name: 'Jane Smith', address: null } },
@@ -87,6 +88,26 @@ describe('GET /api/invoices', () => {
     const all = await list(f, '&status=ALL');
     expect(ids(all)).toEqual([s.unpaid.id, s.partly.id, s.paid.id, s.voided.id]);
     expect(all.body.total).toBe(4);
+  });
+
+  test('a $0 invoice is PAID: listed under PAID and ALL only', async () => {
+    const f = await makeFixture(t);
+    const s = await seed(f);
+    const zero = await invoice(f, 5, 0, false, new Date('2026-01-05T10:00:00Z'), f.A.id, 0);
+    expect(ids(await list(f, '&status=OUTSTANDING'))).toEqual([s.unpaid.id, s.partly.id]);
+    expect(ids(await list(f, '&status=UNPAID'))).toEqual([s.unpaid.id]);
+    expect(ids(await list(f, '&status=PARTLY_PAID'))).toEqual([s.partly.id]);
+    expect(ids(await list(f, '&status=VOID'))).toEqual([s.voided.id]);
+    const paid = await list(f, '&status=PAID');
+    expect(ids(paid)).toEqual([zero.id, s.paid.id]);
+    expect(paid.body.items[0].status).toBe('PAID');
+    expect(ids(await list(f, '&status=ALL'))).toEqual([
+      zero.id,
+      s.unpaid.id,
+      s.partly.id,
+      s.paid.id,
+      s.voided.id,
+    ]);
   });
 
   test('summary carries customerName, workOrder number, status and balance', async () => {

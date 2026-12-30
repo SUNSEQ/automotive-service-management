@@ -50,6 +50,7 @@ describe('estimate pdf', () => {
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toContain('application/pdf');
     expect(res.headers['content-disposition']).toBe('inline; filename="estimate-DT-1001.pdf"');
+    expect(res.headers['cache-control']).toBe('no-store');
     expect((res.body as Buffer).subarray(0, 5).toString()).toBe('%PDF-');
   }, 60_000);
 

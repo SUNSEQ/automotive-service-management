@@ -65,6 +65,7 @@ describe('renderEstimateHtml', () => {
     location: { name: 'Downtown', address: '1 Main', phone: '555-0100' },
     detail,
     printedAt: new Date('2026-12-30T12:00:00Z'),
+    timeZone: 'UTC',
   });
 
   test('escapes user text and never emits markup from it', () => {
@@ -82,5 +83,16 @@ describe('renderEstimateHtml', () => {
     expect(html).toContain('Downtown');
     expect(html).toContain('555-0100');
     expect(html).toContain('BP-1');
+  });
+
+  test('printed date is local to the shop time zone, not UTC', () => {
+    const late = renderEstimateHtml({
+      location: { name: 'Downtown', address: '1 Main', phone: '555-0100' },
+      detail,
+      printedAt: new Date('2026-12-31T01:00:00Z'),
+      timeZone: 'America/Los_Angeles',
+    });
+    expect(late).toContain('Printed 2026-12-30');
+    expect(late).not.toContain('2026-12-31');
   });
 });

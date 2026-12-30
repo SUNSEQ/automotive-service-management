@@ -68,6 +68,7 @@ describe('invoice pdf', () => {
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toContain('application/pdf');
     expect(res.headers['content-disposition']).toBe('inline; filename="invoice-DT-INV-1001.pdf"');
+    expect(res.headers['cache-control']).toBe('no-store');
     expect((res.body as Buffer).subarray(0, 5).toString()).toBe('%PDF-');
     expect((await f.http.t1.get(url)).status).toBe(403);
   }, 60_000);
@@ -100,7 +101,7 @@ describe('invoice pdf', () => {
     });
     const detail = await f.http.advisor.get(base(o));
     expect(detail.status).toBe(200);
-    const html = renderInvoiceHtml((detail.body as Order).invoices[0], new Date());
+    const html = renderInvoiceHtml((detail.body as Order).invoices[0], new Date(), 'UTC');
     expect(html).toContain('Jane Smith');
     expect(html).not.toContain('Renamed');
   });

@@ -28,6 +28,7 @@ services:
       NODE_ENV: production
       LOG_LEVEL: info
       TRUST_PROXY_HOPS: '${TRUST_PROXY_HOPS:-1}'
+      APP_TIME_ZONE: '${APP_TIME_ZONE:-UTC}'
       SEED_ADMIN_EMAIL: '${SEED_ADMIN_EMAIL:?Set SEED_ADMIN_EMAIL (see README; dev: --env-file .env.dev)}'
       SEED_ADMIN_PASSWORD: '${SEED_ADMIN_PASSWORD:?Set SEED_ADMIN_PASSWORD (see README; dev: --env-file .env.dev)}'
       SEED_LOCATION_NAME: '${SEED_LOCATION_NAME:-Main}'

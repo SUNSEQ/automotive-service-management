@@ -2,10 +2,10 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { invoiceStatus, isReceivedOnAllowed } from '@asm/shared';
 import type {
+  DeletePaymentInput,
   IssueInvoiceInput,
   PaymentCreateInput,
   SessionUser,
-  VersionQuery,
   VoidInvoiceInput,
   WorkOrderDetail,
 } from '@asm/shared';
@@ -39,7 +39,8 @@ export class InvoicesService {
     const open = { voidedAt: null };
     const byStatus: Record<InvoiceListQuery['status'], Prisma.InvoiceWhereInput> = {
       OUTSTANDING: { ...open, paidCents: { lt: total } },
-      UNPAID: { ...open, paidCents: 0 },
+      // totalCents > 0: a $0 invoice is PAID (invoiceStatus), never UNPAID.
+      UNPAID: { ...open, paidCents: 0, totalCents: { gt: 0 } },
       PARTLY_PAID: { ...open, paidCents: { gt: 0, lt: total } },
       PAID: { ...open, paidCents: { gte: total } },
       VOID: { voidedAt: { not: null } },
@@ -215,15 +216,16 @@ export class InvoicesService {
     });
   }
 
+  /** Removes a payment; the audit row keeps the full payment and the reason (who, when, why). */
   deletePayment(
     actor: SessionUser,
     workOrderId: string,
     invoiceId: string,
     paymentId: string,
-    query: VersionQuery,
+    input: DeletePaymentInput,
   ): Promise<WorkOrderDetail> {
     return this.prisma.$transaction(async (tx) => {
-      await this.orders.lockForUpdate(tx, workOrderId, query.version, actor);
+      await this.orders.lockForUpdate(tx, workOrderId, input.version, actor);
       await this.findInvoice(tx, workOrderId, invoiceId);
       const payment = await tx.payment.findFirst({ where: { id: paymentId, invoiceId } });
       if (!payment) throw notFound();
@@ -243,7 +245,10 @@ export class InvoicesService {
           amountCents: payment.amountCents,
           reference: payment.reference,
           receivedOn: payment.receivedOn.toISOString().slice(0, 10),
+          recordedById: payment.recordedById,
+          createdAt: payment.createdAt.toISOString(),
         },
+        after: { reason: input.reason },
       });
       return this.orders.loadDetail(tx, workOrderId, actor);
     });

@@ -1,4 +1,6 @@
+import { PAYMENT_METHOD_LABEL } from '@asm/shared';
 import type { Invoice } from '@asm/shared';
+import { formatLocalDate } from '../../common/time-zone';
 import { escapeHtml as e } from '../../pdf/html';
 import { money } from '../estimate/estimate-html';
 
@@ -44,14 +46,17 @@ function paymentsHtml(invoice: Invoice): string {
   const rows = invoice.payments
     .map(
       (p) =>
-        `<tr><td>${e(p.receivedOn)}</td><td>${e(p.method)}</td><td>${e(p.reference ?? '')}</td><td class="num">${money(p.amountCents)}</td></tr>`,
+        `<tr><td>${e(p.receivedOn)}</td><td>${e(PAYMENT_METHOD_LABEL[p.method])}</td><td>${e(p.reference ?? '')}</td><td class="num">${money(p.amountCents)}</td></tr>`,
     )
     .join('');
   return `<h2>Payments</h2><table><thead><tr><th>Received</th><th>Method</th><th>Reference</th><th class="num">Amount</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
-/** Pure: reads only the invoice's own fields and frozen snapshot, never live records. */
-export function renderInvoiceHtml(invoice: Invoice, printedAt: Date): string {
+/**
+ * Pure: reads only the invoice's own fields and frozen snapshot, never live records.
+ * Dates are shown in `timeZone` (the shop's APP_TIME_ZONE, passed in by the caller).
+ */
+export function renderInvoiceHtml(invoice: Invoice, printedAt: Date, timeZone: string): string {
   const s = invoice.snapshot;
   const stamp = invoice.voidedAt
     ? `<div class="void-stamp">VOID</div><div>Reason: ${e(invoice.voidReason ?? '')}</div>`
@@ -64,7 +69,7 @@ export function renderInvoiceHtml(invoice: Invoice, printedAt: Date): string {
 ${stamp}
 <div><strong>${e(s.location.name)}</strong><br>${e(s.location.address)}<br>${e(s.location.phone)}</div>
 <table class="meta"><tbody>
-<tr><td><strong>Issued</strong></td><td>${e(invoice.issuedAt.slice(0, 10))}</td></tr>
+<tr><td><strong>Issued</strong></td><td>${e(formatLocalDate(new Date(invoice.issuedAt), timeZone))}</td></tr>
 <tr><td><strong>Work order</strong></td><td>${e(s.workOrderNumber)}</td></tr>
 <tr><td><strong>Customer</strong></td><td>${e(s.customer.name)}</td></tr>
 <tr><td><strong>Address</strong></td><td>${e(s.customer.address ?? '')}</td></tr>
@@ -83,6 +88,6 @@ ${s.jobs.map(jobHtml).join('\n')}
 <tr class="grand"><td>Balance due</td><td class="num">${money(invoice.balanceCents)}</td></tr>
 </tbody></table>
 ${paymentsHtml(invoice)}
-<p>Printed ${e(printedAt.toISOString().slice(0, 10))}</p>
+<p>Printed ${e(formatLocalDate(printedAt, timeZone))}</p>
 </body></html>`;
 }

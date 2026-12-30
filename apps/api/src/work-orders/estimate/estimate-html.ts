@@ -1,10 +1,13 @@
 import type { Job, WorkOrderDetail } from '@asm/shared';
+import { formatLocalDate } from '../../common/time-zone';
 import { escapeHtml as e } from '../../pdf/html';
 
 export type EstimateView = {
   location: { name: string; address: string; phone: string };
   detail: WorkOrderDetail;
   printedAt: Date;
+  /** IANA zone for printed dates (the shop's APP_TIME_ZONE). */
+  timeZone: string;
 };
 
 /** Integer cents to `$1,234.56`. */
@@ -53,7 +56,7 @@ function jobHtml(job: Job): string {
 
 /** Pure: a complete HTML document with inline CSS, no scripts and no external resources. */
 export function renderEstimateHtml(view: EstimateView): string {
-  const { location, detail, printedAt } = view;
+  const { location, detail, printedAt, timeZone } = view;
   const t = detail.totals;
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Estimate ${e(detail.number)}</title><style>${CSS}</style></head>
@@ -74,6 +77,6 @@ ${detail.jobs.map(jobHtml).join('\n')}
 <tr><td>Tax</td><td class="num">${money(t.taxCents)}</td></tr>
 <tr class="grand"><td>Total</td><td class="num">${money(t.totalCents)}</td></tr>
 </tbody></table>
-<p>Printed ${e(printedAt.toISOString().slice(0, 10))}</p>
+<p>Printed ${e(formatLocalDate(printedAt, timeZone))}</p>
 </body></html>`;
 }

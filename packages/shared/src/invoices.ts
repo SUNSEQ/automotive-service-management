@@ -8,6 +8,14 @@ const version = z.number().int().min(1);
 export const PaymentMethod = z.enum(['CASH', 'CARD', 'CHECK', 'OTHER']);
 export type PaymentMethod = z.infer<typeof PaymentMethod>;
 
+/** Display labels for payment methods: web form, invoice panel and the customer PDF. */
+export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
+  CASH: 'Cash',
+  CARD: 'Card',
+  CHECK: 'Check',
+  OTHER: 'Other',
+};
+
 export const InvoiceStatus = z.enum(['UNPAID', 'PARTLY_PAID', 'PAID', 'VOID']);
 export type InvoiceStatus = z.infer<typeof InvoiceStatus>;
 
@@ -24,8 +32,12 @@ export type InvoiceListStatus = z.infer<typeof InvoiceListStatus>;
 export const IssueInvoiceInput = z.object({ version });
 export type IssueInvoiceInput = z.infer<typeof IssueInvoiceInput>;
 
+/** Earliest accepted date; also keeps year 0000 (which Postgres DATE rejects) out. */
+const MIN_DATE = '1900-01-01';
+
 function isCalendarDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  if (value < MIN_DATE) return false;
   const d = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
 }
@@ -53,6 +65,12 @@ export const VoidInvoiceInput = z.object({
   reason: z.string().trim().min(1).max(500),
 });
 export type VoidInvoiceInput = z.infer<typeof VoidInvoiceInput>;
+
+export const DeletePaymentInput = z.object({
+  version,
+  reason: z.string().trim().min(1).max(500),
+});
+export type DeletePaymentInput = z.infer<typeof DeletePaymentInput>;
 
 export const InvoiceListQuery = PageQuery.extend({
   locationId: uuid,
