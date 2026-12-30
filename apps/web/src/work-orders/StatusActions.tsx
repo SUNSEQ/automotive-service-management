@@ -50,6 +50,22 @@ export function StatusActions({ order, run }: { order: WorkOrderDetail; run: Run
       )}
       <Group>
         {forward && <Button onClick={() => void transition(forward.to)}>{forward.label}</Button>}
+        {order.status === 'COMPLETED' && (
+          <>
+            <Button
+              onClick={() =>
+                void run((version) =>
+                  api<WorkOrderDetail>('POST', `/work-orders/${order.id}/invoices`, { version }),
+                )
+              }
+            >
+              Issue invoice
+            </Button>
+            <Button variant="default" onClick={() => void transition('IN_PROGRESS')}>
+              Reopen
+            </Button>
+          </>
+        )}
         {CAN_CANCEL.includes(order.status) && (
           <Button color="red" variant="outline" onClick={() => setConfirmCancel(true)}>
             Cancel

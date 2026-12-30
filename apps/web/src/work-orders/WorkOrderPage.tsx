@@ -23,6 +23,7 @@ import { formatCurrency } from '../money';
 import { useWorkOrder, useWorkOrderMutation } from './api';
 import type { RunMutation } from './api';
 import { fromLocalInput, toLocalInput } from './datetime';
+import { InvoicePanel } from './invoices/InvoicePanel';
 import { JobCard } from './JobCard';
 import { StatusActions } from './StatusActions';
 import { statusLabel } from './status';
@@ -255,6 +256,8 @@ export function WorkOrderPage() {
           ))}
 
         <TotalsPanel totals={order.totals} />
+
+        {!isTech && <InvoicePanel order={order} run={run} />}
       </Stack>
 
       <Modal
