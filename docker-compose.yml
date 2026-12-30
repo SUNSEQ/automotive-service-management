@@ -3,10 +3,10 @@ services:
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: asm
-      POSTGRES_PASSWORD: asm
+      POSTGRES_PASSWORD: '${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD (see README; dev: --env-file .env.dev)}'
       POSTGRES_DB: asm
     ports:
-      - '5432:5432'
+      - '127.0.0.1:5432:5432'
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -24,13 +24,14 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql://asm:asm@postgres:5432/asm
+      DATABASE_URL: 'postgresql://asm:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD (see README; dev: --env-file .env.dev)}@postgres:5432/asm'
       NODE_ENV: production
       LOG_LEVEL: info
-      SEED_ADMIN_EMAIL: admin@example.com
-      SEED_ADMIN_PASSWORD: ChangeMe-Admin-1
-      SEED_LOCATION_NAME: Main
-      SEED_LOCATION_CODE: MN
+      TRUST_PROXY_HOPS: '${TRUST_PROXY_HOPS:-1}'
+      SEED_ADMIN_EMAIL: '${SEED_ADMIN_EMAIL:?Set SEED_ADMIN_EMAIL (see README; dev: --env-file .env.dev)}'
+      SEED_ADMIN_PASSWORD: '${SEED_ADMIN_PASSWORD:?Set SEED_ADMIN_PASSWORD (see README; dev: --env-file .env.dev)}'
+      SEED_LOCATION_NAME: '${SEED_LOCATION_NAME:-Main}'
+      SEED_LOCATION_CODE: '${SEED_LOCATION_CODE:-MN}'
     healthcheck:
       test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3000/api/health >/dev/null || exit 1']
       interval: 3s
