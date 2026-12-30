@@ -67,6 +67,15 @@ export class WorkOrdersService {
 
   /** Full detail; 404 when out of scope, or a technician with no job on the order. */
   async loadDetail(db: Db, id: string, viewer: SessionUser): Promise<WorkOrderDetail> {
+    return (await this.loadDetailWithRate(db, id, viewer)).detail;
+  }
+
+  /** Detail plus the tax rate its totals were computed from (the same location read). */
+  async loadDetailWithRate(
+    db: Db,
+    id: string,
+    viewer: SessionUser,
+  ): Promise<{ detail: WorkOrderDetail; taxRateBps: number }> {
     const row = await db.workOrder.findFirst({
       where: { id, ...visibleWhere(viewer) },
       include: workOrderInclude,
@@ -83,7 +92,7 @@ export class WorkOrdersService {
               orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }],
             })
           ).map(toInvoice);
-    return toDetail(row, viewer, invoices);
+    return { detail: toDetail(row, viewer, invoices), taxRateBps: row.location.taxRateBps };
   }
 
   /**

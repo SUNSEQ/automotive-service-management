@@ -83,7 +83,7 @@ export const customerLabel = (c: {
   companyName: string | null;
 }): string => `${c.firstName} ${c.lastName}` + (c.companyName ? ` (${c.companyName})` : '');
 
-/** "Year Make Model · PLATE". */
+/** "Year Make Model \u00b7 PLATE". */
 export const vehicleLabel = (v: {
   year: number;
   make: string;

@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import type { IssueInvoiceInput, SessionUser, WorkOrderDetail } from '@asm/shared';
 import { AuditService } from '../../audit/audit.service';
 import { conflict, notFound } from '../../common/app-errors';
@@ -32,7 +33,7 @@ export class InvoicesService {
       if (before.status !== 'COMPLETED') {
         throw conflict('INVALID_TRANSITION', `Cannot invoice a ${before.status} work order`);
       }
-      const detail = await this.orders.loadDetail(tx, workOrderId, actor);
+      const { detail, taxRateBps } = await this.orders.loadDetailWithRate(tx, workOrderId, actor);
       // Allocate late: the counter row lock is held until commit.
       const seq = await allocateNumber(tx, before.locationId, 'INVOICE');
       const location = await this.locations.findForWorkOrder(before.locationId, tx);
@@ -40,21 +41,34 @@ export class InvoicesService {
       const vehicle = await this.vehicles.findVin(before.vehicleId, tx);
       if (!location || !customer || !vehicle) throw notFound();
 
-      const invoice = await tx.invoice.create({
-        data: {
-          workOrderId,
-          locationId: before.locationId,
-          number: `${location.code}-INV-${seq}`,
-          issuedById: actor.id,
-          laborCents: detail.totals.laborCents,
-          partsCents: detail.totals.partsCents,
-          taxableCents: detail.totals.taxableCents,
-          taxCents: detail.totals.taxCents,
-          totalCents: detail.totals.totalCents,
-          taxRateBps: location.taxRateBps,
-          snapshot: buildInvoiceSnapshot(detail, location, customer, vehicle) as object,
-        },
-      });
+      const invoice = await tx.invoice
+        .create({
+          data: {
+            workOrderId,
+            locationId: before.locationId,
+            number: `${location.code}-INV-${seq}`,
+            issuedById: actor.id,
+            laborCents: detail.totals.laborCents,
+            partsCents: detail.totals.partsCents,
+            taxableCents: detail.totals.taxableCents,
+            taxCents: detail.totals.taxCents,
+            totalCents: detail.totals.totalCents,
+            taxRateBps,
+            snapshot: buildInvoiceSnapshot(
+              detail,
+              { ...location, taxRateBps },
+              customer,
+              vehicle,
+            ) as object,
+          },
+        })
+        .catch((err: unknown) => {
+          // Active-invoice partial index or (locationId, number): a concurrent issue won.
+          if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+            throw conflict('STALE_VERSION', 'This work order changed; reload and try again');
+          }
+          throw err;
+        });
       await tx.workOrder.update({ where: { id: workOrderId }, data: { status: 'INVOICED' } });
       await this.audit.record(tx, {
         userId: actor.id,

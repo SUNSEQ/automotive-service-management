@@ -199,4 +199,38 @@ describe('issue invoice', () => {
     const expected = Array.from({ length: 10 }, (_, i) => `DT-INV-${1001 + i}`).sort();
     expect(numbers).toEqual(expected);
   }, 60_000);
+
+  test('reopen then a higher total still needs re-approval to complete', async () => {
+    const f = await makeFixture(t);
+    const o = await completedOrder(f);
+    const re = await f.http.advisor
+      .post(`${base(o)}/transitions`)
+      .send({ version: o.version, to: 'IN_PROGRESS' });
+    const add = await f.http.advisor.post(`${base(o)}/jobs/${o.jobs[0].id}/part-lines`).send({
+      version: re.body.version,
+      description: 'More',
+      quantity: 1,
+      unitPriceCents: 5000,
+      unitCostCents: 1,
+    });
+    expect(add.status).toBe(201);
+    const done = await f.http.advisor
+      .post(`${base(o)}/transitions`)
+      .send({ version: add.body.version, to: 'COMPLETED' });
+    expect(done.status).toBe(409);
+    expect(done.body.code).toBe('REAPPROVAL_REQUIRED');
+  });
+
+  test('two concurrent issues on one order: one 201, one STALE_VERSION, one active invoice', async () => {
+    const f = await makeFixture(t);
+    const o = await completedOrder(f);
+    const results = await Promise.allSettled([issue(f, o), issue(f, o)]);
+    const res = results.map(
+      (r) => (r as PromiseFulfilledResult<{ status: number; body: { code?: string } }>).value,
+    );
+    expect(res.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(res.find((r) => r.status === 409)?.body.code).toBe('STALE_VERSION');
+    const active = await t.prisma.invoice.count({ where: { workOrderId: o.id, voidedAt: null } });
+    expect(active).toBe(1);
+  });
 });
