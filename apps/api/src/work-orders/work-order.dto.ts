@@ -14,8 +14,8 @@ import { computeTotals, laborAmountCents, partAmountCents } from './rules/money'
 /** Display-only relations (names, codes, labels) read through Prisma per the module-boundary rule. */
 export const workOrderInclude = {
   location: { select: { taxRateBps: true } },
-  customer: { select: { firstName: true, lastName: true } },
-  vehicle: { select: { year: true, make: true, model: true } },
+  customer: { select: { firstName: true, lastName: true, companyName: true } },
+  vehicle: { select: { year: true, make: true, model: true, licensePlate: true } },
   advisor: { select: { id: true, name: true } },
   jobs: {
     orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
@@ -99,11 +99,15 @@ function summaryOf(row: WorkOrderRow, totals: WorkOrderTotals): WorkOrderSummary
     locationId: row.locationId,
     customer: {
       id: row.customerId,
-      name: `${row.customer.firstName} ${row.customer.lastName}`,
+      name:
+        `${row.customer.firstName} ${row.customer.lastName}` +
+        (row.customer.companyName ? ` (${row.customer.companyName})` : ''),
     },
     vehicle: {
       id: row.vehicleId,
-      label: `${row.vehicle.year} ${row.vehicle.make} ${row.vehicle.model}`,
+      label:
+        `${row.vehicle.year} ${row.vehicle.make} ${row.vehicle.model}` +
+        (row.vehicle.licensePlate ? ` \u00b7 ${row.vehicle.licensePlate}` : ''),
     },
     advisor: { id: row.advisor.id, name: row.advisor.name },
     promisedAt: row.promisedAt?.toISOString() ?? null,

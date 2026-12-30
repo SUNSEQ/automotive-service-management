@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import { VehiclesService } from '../src/vehicles/vehicles.service';
+import { WorkOrdersService } from '../src/work-orders/work-orders.service';
 import { startTestApp, type TestApp } from './harness';
 
 let t: TestApp;
@@ -356,5 +358,97 @@ describe('technicians lookup', () => {
     expect(Object.keys(res.body[0]).sort()).toEqual(['id', 'name']);
     expect((await f.http.advisor.get(`/api/technicians?locationId=${f.B.id}`)).status).toBe(404);
     expect((await f.http.t1.get(`/api/technicians?locationId=${f.A.id}`)).status).toBe(403);
+  });
+});
+
+describe('labels', () => {
+  test('customer name and vehicle label add company and plate only when present', async () => {
+    const f = await fixture();
+    const plain = await createOrder(f);
+    const first = (await f.http.advisor.get(`/api/work-orders/${plain.id}`)).body;
+    expect(first.customer.name).toBe('Jane Smith');
+    expect(first.vehicle.label).toBe('2003 Honda Accord');
+
+    const co = await t.prisma.customer.create({
+      data: {
+        firstName: 'Ann',
+        lastName: 'Lee',
+        companyName: 'Lee Plumbing',
+        phone: '555-0103',
+        phoneDigits: '5550103',
+      },
+    });
+    const v = await t.prisma.vehicle.create({
+      data: { customerId: co.id, year: 2015, make: 'Ford', model: 'F150', licensePlate: 'ABC123' },
+    });
+    const res = await f.http.advisor
+      .post('/api/work-orders')
+      .send(body(f, { customerId: co.id, vehicleId: v.id }));
+    expect(res.status).toBe(201);
+    expect(res.body.customer.name).toBe('Ann Lee (Lee Plumbing)');
+    expect(res.body.vehicle.label).toBe('2015 Ford F150 \u00b7 ABC123');
+    const list = await f.http.advisor.get(`/api/work-orders?customerId=${co.id}`);
+    expect(list.body.items[0].vehicle.label).toBe('2015 Ford F150 \u00b7 ABC123');
+  });
+});
+
+describe('recordMileage', () => {
+  test('audits a Vehicle row only when the value changes; 0 on null is no change', async () => {
+    const f = await fixture();
+    const vehicles = t.app.get(VehiclesService);
+    const actor = { id: f.advisor.id } as Parameters<VehiclesService['recordMileage']>[1];
+    const record = (mileage: number, id = f.vehicle.id) =>
+      t.prisma.$transaction((tx) => vehicles.recordMileage(tx, actor, id, mileage));
+    const audits = (id = f.vehicle.id) =>
+      t.prisma.auditLog.count({ where: { entityType: 'Vehicle', entityId: id } });
+
+    await record(60000);
+    expect(await audits()).toBe(1);
+    await record(60000);
+    await record(10);
+    expect(await audits()).toBe(1);
+    expect(
+      (await t.prisma.vehicle.findUniqueOrThrow({ where: { id: f.vehicle.id } })).lastMileage,
+    ).toBe(60000);
+
+    const fresh = await t.prisma.vehicle.create({
+      data: { customerId: f.customer.id, year: 2020, make: 'Kia', model: 'Soul' },
+    });
+    await record(0, fresh.id);
+    expect(
+      (await t.prisma.vehicle.findUniqueOrThrow({ where: { id: fresh.id } })).lastMileage,
+    ).toBeNull();
+    expect(await audits(fresh.id)).toBe(0);
+  });
+});
+
+describe('guards', () => {
+  test('PATCH ignores advisorId from an ADVISOR', async () => {
+    const f = await fixture();
+    const other = await t.createUser({ role: 'ADVISOR', locationIds: [f.A.id] });
+    const order = await createOrder(f);
+    const res = await f.http.advisor
+      .patch(`/api/work-orders/${order.id}`)
+      .send({ version: 1, advisorId: other.id });
+    expect(res.status).toBe(200);
+    expect(res.body.advisor.id).toBe(f.advisor.id);
+  });
+
+  test('lockForUpdate never reveals an invisible order to a technician (404, not 409)', async () => {
+    const f = await fixture();
+    const order = await createOrder(f);
+    const svc = t.app.get(WorkOrdersService);
+    const tech = {
+      id: f.t1.id,
+      role: 'TECHNICIAN',
+      locationIds: [f.A.id],
+    } as Parameters<WorkOrdersService['lockForUpdate']>[3];
+    await expect(
+      t.prisma.$transaction((tx) => svc.lockForUpdate(tx, order.id, 99, tech)),
+    ).rejects.toMatchObject({ status: 404 });
+    await addJob(order.id, f.t1.id);
+    await expect(
+      t.prisma.$transaction((tx) => svc.lockForUpdate(tx, order.id, 99, tech)),
+    ).rejects.toMatchObject({ status: 409, code: 'STALE_VERSION' });
   });
 });

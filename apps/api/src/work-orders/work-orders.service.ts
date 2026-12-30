@@ -82,7 +82,7 @@ export class WorkOrdersService {
     version: number,
     viewer: SessionUser,
   ): Promise<WorkOrder> {
-    const scoped = locationWhere(scopeFor(viewer));
+    const scoped = visibleWhere(viewer);
     const { count } = await tx.workOrder.updateMany({
       where: { id, version, ...scoped },
       data: { version: { increment: 1 } },
@@ -186,7 +186,8 @@ export class WorkOrdersService {
       if (input.promisedAt !== undefined) {
         data.promisedAt = input.promisedAt === null ? null : new Date(input.promisedAt);
       }
-      if (input.advisorId !== undefined) {
+      // Like create, only ADMIN/MANAGER may choose the advisor.
+      if (input.advisorId !== undefined && actor.role !== 'ADVISOR') {
         data.advisorId = await this.assertAdvisor(input.advisorId, before.locationId);
       }
       const after = await tx.workOrder.update({ where: { id }, data });

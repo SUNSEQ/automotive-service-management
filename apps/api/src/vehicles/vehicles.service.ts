@@ -74,28 +74,35 @@ export class VehiclesService {
     return this.prisma.vehicle.findUnique({ where: { id }, select: { customerId: true } });
   }
 
-  /** Raises lastMileage to `mileage` if higher; audits only when the value changes. */
+  /**
+   * Raises lastMileage to `mileage` if higher; audits only when the value changes.
+   * The raise is one conditional UPDATE, so concurrent writers can never lower it.
+   * A mileage of 0 (or less) is "no information" and never changes a null lastMileage.
+   */
   async recordMileage(
     tx: Prisma.TransactionClient,
     actor: SessionUser,
     vehicleId: string,
     mileage: number,
   ): Promise<void> {
+    if (mileage <= 0) return;
     const before = await tx.vehicle.findUnique({
       where: { id: vehicleId },
       select: { lastMileage: true },
     });
     if (!before) throw notFound();
-    const next = Math.max(before.lastMileage ?? 0, mileage);
-    if (next === before.lastMileage) return;
-    await tx.vehicle.update({ where: { id: vehicleId }, data: { lastMileage: next } });
+    const { count } = await tx.vehicle.updateMany({
+      where: { id: vehicleId, OR: [{ lastMileage: null }, { lastMileage: { lt: mileage } }] },
+      data: { lastMileage: mileage },
+    });
+    if (count !== 1) return;
     await this.audit.record(tx, {
       userId: actor.id,
       entityType: AUDIT_ENTITY,
       entityId: vehicleId,
       action: 'UPDATE',
       before: { lastMileage: before.lastMileage },
-      after: { lastMileage: next },
+      after: { lastMileage: mileage },
     });
   }
 

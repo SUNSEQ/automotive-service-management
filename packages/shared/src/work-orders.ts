@@ -64,6 +64,9 @@ export const WorkOrderListQuery = PageQuery.extend({
 });
 export type WorkOrderListQuery = z.infer<typeof WorkOrderListQuery>;
 
+export const TechniciansQuery = z.object({ locationId: uuid });
+export type TechniciansQuery = z.infer<typeof TechniciansQuery>;
+
 const jobFields = z.object({
   title: z.string().trim().min(1).max(200),
   technicianId: uuid.nullish(),

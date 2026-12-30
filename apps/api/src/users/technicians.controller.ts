@@ -1,5 +1,5 @@
 import { Controller, Get, Query } from '@nestjs/common';
-import { z } from 'zod';
+import { TechniciansQuery } from '@asm/shared';
 import type { SessionUser, TechnicianOption } from '@asm/shared';
 import { assertInScope, scopeFor } from '../auth/location-scope';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -8,9 +8,6 @@ import { notFound } from '../common/app-errors';
 import { ZodPipe } from '../common/zod-pipe';
 import { LocationsService } from '../locations/locations.service';
 import { UsersService } from './users.service';
-
-const TechniciansQuery = z.object({ locationId: z.string().uuid() });
-type TechniciansQuery = z.infer<typeof TechniciansQuery>;
 
 @Roles('ADMIN', 'MANAGER', 'ADVISOR')
 @Controller('technicians')
