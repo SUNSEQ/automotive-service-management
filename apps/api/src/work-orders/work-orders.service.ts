@@ -130,6 +130,26 @@ export class WorkOrdersService {
     return { items: rows.map(toSummary), total, page: query.page, pageSize: query.pageSize };
   }
 
+  /** Data for the printable estimate; 409 ESTIMATE_UNAVAILABLE once invoiced or cancelled. */
+  async estimateView(
+    viewer: SessionUser,
+    id: string,
+  ): Promise<{
+    location: { name: string; address: string; phone: string };
+    detail: WorkOrderDetail;
+  }> {
+    const detail = await this.loadDetail(this.prisma, id, viewer);
+    if (detail.status === 'INVOICED' || detail.status === 'CANCELLED') {
+      throw conflict('ESTIMATE_UNAVAILABLE', 'No estimate is available for this work order');
+    }
+    // Display-only read through the Prisma relation (module-boundary rule).
+    const row = await this.prisma.workOrder.findUniqueOrThrow({
+      where: { id },
+      select: { location: { select: { name: true, address: true, phone: true } } },
+    });
+    return { location: row.location, detail };
+  }
+
   get(viewer: SessionUser, id: string): Promise<WorkOrderDetail> {
     return this.loadDetail(this.prisma, id, viewer);
   }

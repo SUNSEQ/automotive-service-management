@@ -17,8 +17,10 @@ RUN pnpm --filter api build
 # `prisma migrate deploy` and the TypeScript seed on start.
 FROM node:22-alpine AS runtime
 WORKDIR /app
-RUN apk add --no-cache openssl
+# Chromium renders the estimate PDF (playwright-core launches it via CHROMIUM_PATH).
+RUN apk add --no-cache openssl chromium nss freetype harfbuzz ttf-freefont
 ENV NODE_ENV=production
+ENV CHROMIUM_PATH=/usr/bin/chromium
 COPY --from=build /app /app
 WORKDIR /app/apps/api
 COPY apps/api/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh

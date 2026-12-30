@@ -23,11 +23,12 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      # The estimate PDF integration test and the E2E tests both need Chromium.
+      - run: pnpm --filter web exec playwright install --with-deps chromium
       # Integration tests use Testcontainers; Docker is available on ubuntu-latest.
       - run: pnpm test:int
       - name: Build and start the compose stack
         run: docker compose --env-file .env.dev --profile app up -d --build --wait
-      - run: pnpm --filter web exec playwright install --with-deps chromium
       - run: pnpm --filter web test:e2e
       - name: Compose logs on failure
         if: failure()

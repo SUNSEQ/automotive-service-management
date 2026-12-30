@@ -1,4 +1,5 @@
-import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Res } from '@nestjs/common';
+import type { Response } from 'express';
 import {
   ApproveChangesInput,
   TransitionInput,
@@ -11,13 +12,18 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import { Roles } from '../auth/roles.decorator';
 import { ParseUuidPipe } from '../common/uuid-param.pipe';
 import { ZodPipe } from '../common/zod-pipe';
+import { PdfService } from '../pdf/pdf.service';
+import { renderEstimateHtml } from './estimate/estimate-html';
 import { WorkOrdersService } from './work-orders.service';
 
 const idPipe = new ParseUuidPipe();
 
 @Controller('work-orders')
 export class WorkOrdersController {
-  constructor(private readonly orders: WorkOrdersService) {}
+  constructor(
+    private readonly orders: WorkOrdersService,
+    private readonly pdf: PdfService,
+  ) {}
 
   @Get()
   list(
@@ -39,6 +45,26 @@ export class WorkOrdersController {
   @Get(':id')
   get(@CurrentUser() user: SessionUser, @Param('id', idPipe) id: string): Promise<WorkOrderDetail> {
     return this.orders.get(user, id);
+  }
+
+  @Roles('ADMIN', 'MANAGER', 'ADVISOR')
+  @Get(':id/estimate.pdf')
+  async estimate(
+    @CurrentUser() user: SessionUser,
+    @Param('id', idPipe) id: string,
+    @Res() res: Response,
+  ): Promise<void> {
+    const { location, detail } = await this.orders.estimateView(user, id);
+    const pdf = await this.pdf.render(
+      renderEstimateHtml({ location, detail, printedAt: new Date() }),
+    );
+    res
+      .status(200)
+      .set({
+        'Content-Type': 'application/pdf',
+        'Content-Disposition': `inline; filename="estimate-${detail.number}.pdf"`,
+      })
+      .send(pdf);
   }
 
   @Roles('ADMIN', 'MANAGER', 'ADVISOR')
