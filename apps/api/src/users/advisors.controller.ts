@@ -1,0 +1,29 @@
+import { Controller, Get, Query } from '@nestjs/common';
+import { AdvisorsQuery } from '@asm/shared';
+import type { AdvisorOption, SessionUser } from '@asm/shared';
+import { assertInScope, scopeFor } from '../auth/location-scope';
+import { CurrentUser } from '../auth/current-user.decorator';
+import { Roles } from '../auth/roles.decorator';
+import { notFound } from '../common/app-errors';
+import { ZodPipe } from '../common/zod-pipe';
+import { LocationsService } from '../locations/locations.service';
+import { UsersService } from './users.service';
+
+@Roles('ADMIN', 'MANAGER')
+@Controller('advisors')
+export class AdvisorsController {
+  constructor(
+    private readonly users: UsersService,
+    private readonly locations: LocationsService,
+  ) {}
+
+  @Get()
+  async list(
+    @CurrentUser() user: SessionUser,
+    @Query(new ZodPipe(AdvisorsQuery)) query: AdvisorsQuery,
+  ): Promise<AdvisorOption[]> {
+    assertInScope(scopeFor(user), query.locationId);
+    if (!(await this.locations.exists([query.locationId]))) throw notFound();
+    return this.users.findAdvisors(query.locationId);
+  }
+}

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { isReceivedOnAllowed } from '@asm/shared';
+import { invoiceStatus, isReceivedOnAllowed } from '@asm/shared';
 import type {
   IssueInvoiceInput,
   PaymentCreateInput,
@@ -9,7 +9,8 @@ import type {
   VoidInvoiceInput,
   WorkOrderDetail,
 } from '@asm/shared';
-import type { Invoice } from '@asm/shared';
+import type { Invoice, InvoiceListQuery, InvoiceSnapshot, InvoiceSummary, Page } from '@asm/shared';
+import { assertInScope, scopeFor } from '../../auth/location-scope';
 import { AuditService } from '../../audit/audit.service';
 import { AppError, conflict, notFound } from '../../common/app-errors';
 import { CustomersService } from '../../customers/customers.service';
@@ -30,6 +31,49 @@ export class InvoicesService {
     private readonly customers: CustomersService,
     private readonly vehicles: VehiclesService,
   ) {}
+
+  /** One location's invoices, newest issued first; an out-of-scope location is 404. */
+  async list(viewer: SessionUser, query: InvoiceListQuery): Promise<Page<InvoiceSummary>> {
+    assertInScope(scopeFor(viewer), query.locationId);
+    const total = this.prisma.invoice.fields.totalCents;
+    const open = { voidedAt: null };
+    const byStatus: Record<InvoiceListQuery['status'], Prisma.InvoiceWhereInput> = {
+      OUTSTANDING: { ...open, paidCents: { lt: total } },
+      UNPAID: { ...open, paidCents: 0 },
+      PARTLY_PAID: { ...open, paidCents: { gt: 0, lt: total } },
+      PAID: { ...open, paidCents: { gte: total } },
+      VOID: { voidedAt: { not: null } },
+      ALL: {},
+    };
+    const where: Prisma.InvoiceWhereInput = {
+      locationId: query.locationId,
+      ...byStatus[query.status],
+    };
+    const [count, rows] = await this.prisma.$transaction([
+      this.prisma.invoice.count({ where }),
+      this.prisma.invoice.findMany({
+        where,
+        include: { workOrder: { select: { id: true, number: true } } },
+        orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }],
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+      }),
+    ]);
+    const items = rows.map((r): InvoiceSummary => {
+      const voided = r.voidedAt !== null;
+      return {
+        id: r.id,
+        number: r.number,
+        issuedAt: r.issuedAt.toISOString(),
+        workOrder: r.workOrder,
+        customerName: (r.snapshot as unknown as InvoiceSnapshot).customer.name,
+        totalCents: r.totalCents,
+        balanceCents: voided ? 0 : r.totalCents - r.paidCents,
+        status: invoiceStatus({ totalCents: r.totalCents, paidCents: r.paidCents, voided }),
+      };
+    });
+    return { items, total: count, page: query.page, pageSize: query.pageSize };
+  }
 
   /** COMPLETED to INVOICED: freezes a snapshot and the money columns; one transaction. */
   issue(

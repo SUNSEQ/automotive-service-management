@@ -6,6 +6,7 @@ import type {
   PageQuery,
   Role,
   SessionUser,
+  AdvisorOption,
   TechnicianOption,
   User,
   UserCreateInput,
@@ -119,6 +120,24 @@ export class UsersService {
       active: row.active,
       locationIds: row.locations.map((l) => l.locationId),
     };
+  }
+
+  /**
+   * Active ADMIN, MANAGER and ADVISOR users who can access the location. Admins are scoped to
+   * every location (scopeFor), so they qualify without an assignment row.
+   */
+  async findAdvisors(locationId: string): Promise<AdvisorOption[]> {
+    return this.prisma.user.findMany({
+      where: {
+        active: true,
+        OR: [
+          { role: 'ADMIN' },
+          { role: { in: ['MANAGER', 'ADVISOR'] }, locations: { some: { locationId } } },
+        ],
+      },
+      select: { id: true, name: true },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    });
   }
 
   async listTechnicians(locationId: string): Promise<TechnicianOption[]> {

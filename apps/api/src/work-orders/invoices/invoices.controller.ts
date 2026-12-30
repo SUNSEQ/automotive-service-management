@@ -1,7 +1,13 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
-import { IssueInvoiceInput, PaymentCreateInput, VersionQuery, VoidInvoiceInput } from '@asm/shared';
-import type { SessionUser, WorkOrderDetail } from '@asm/shared';
+import {
+  InvoiceListQuery,
+  IssueInvoiceInput,
+  PaymentCreateInput,
+  VersionQuery,
+  VoidInvoiceInput,
+} from '@asm/shared';
+import type { InvoiceSummary, Page, SessionUser, WorkOrderDetail } from '@asm/shared';
 import { CurrentUser } from '../../auth/current-user.decorator';
 import { Roles } from '../../auth/roles.decorator';
 import { ParseUuidPipe } from '../../common/uuid-param.pipe';
@@ -79,5 +85,19 @@ export class InvoicesController {
     @Body(new ZodPipe(VoidInvoiceInput)) body: VoidInvoiceInput,
   ): Promise<WorkOrderDetail> {
     return this.invoices.voidInvoice(user, id, invoiceId, body);
+  }
+}
+
+@Roles('ADMIN', 'MANAGER', 'ADVISOR')
+@Controller('invoices')
+export class InvoicesListController {
+  constructor(private readonly invoices: InvoicesService) {}
+
+  @Get()
+  list(
+    @CurrentUser() user: SessionUser,
+    @Query(new ZodPipe(InvoiceListQuery)) query: InvoiceListQuery,
+  ): Promise<Page<InvoiceSummary>> {
+    return this.invoices.list(user, query);
   }
 }
