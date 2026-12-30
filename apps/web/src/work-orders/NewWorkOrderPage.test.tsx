@@ -11,6 +11,15 @@ vi.mock('../auth/LocationContext', () => ({
   }),
 }));
 
+const ann = '6a0c2a9e-8d54-4c1f-9a77-0d6b1c2e4f10';
+const me = '7a0c2a9e-8d54-4c1f-9a77-0d6b1c2e4f10';
+let role = 'ADVISOR';
+vi.mock('../auth/AuthContext', () => ({
+  useAuth: () => ({
+    user: { id: me, name: 'Me', role, mustChangePassword: false },
+  }),
+}));
+
 const customerId = '3f0c2a9e-8d54-4c1f-9a77-0d6b1c2e4f10';
 const vehicleId = '4f0c2a9e-8d54-4c1f-9a77-0d6b1c2e4f10';
 const locationId = '5b0c2a9e-8d54-4c1f-9a77-0d6b1c2e4f10';
@@ -28,6 +37,17 @@ function mockFetch(post: () => Response) {
     const method = init?.method ?? 'GET';
     calls.push({ url, method, body: init?.body as string | undefined });
     if (method === 'POST') return Promise.resolve(post());
+    if (url.startsWith('/api/advisors')) {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify([
+            { id: ann, name: 'Ann Adams' },
+            { id: me, name: 'Me' },
+          ]),
+          { status: 200 },
+        ),
+      );
+    }
     return Promise.resolve(
       new Response(
         JSON.stringify({
@@ -67,7 +87,10 @@ const fill = (mileage: string, complaint: string) => {
 };
 const submit = () => fireEvent.click(screen.getByRole('button', { name: /create work order/i }));
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  role = 'ADVISOR';
+});
 
 describe('NewWorkOrderPage', () => {
   test('vehicle option shows the license plate', async () => {
@@ -122,5 +145,70 @@ describe('NewWorkOrderPage', () => {
     fill('85000', 'Noise');
     submit();
     expect(await screen.findByText('Vehicle does not belong to customer')).toBeInTheDocument();
+  });
+
+  test('manager sees an Advisor select defaulting to self; choosing another sends advisorId', async () => {
+    role = 'MANAGER';
+    const calls = mockFetch(
+      () => new Response(JSON.stringify({ id: 'new-id', version: 1 }), { status: 201 }),
+    );
+    setup();
+    const select = await screen.findByRole('textbox', { name: 'Advisor' });
+    await waitFor(() => expect(select).toHaveValue('Me'));
+    expect(calls.some((c) => c.url === `/api/advisors?locationId=${locationId}`)).toBe(true);
+    fireEvent.click(select);
+    fireEvent.click(await screen.findByRole('option', { name: 'Ann Adams' }));
+    fill('85000', 'Noise');
+    submit();
+    await waitFor(() =>
+      expect(screen.getByTestId('where')).toHaveTextContent('/work-orders/new-id'),
+    );
+    const post = calls.find((c) => c.method === 'POST')!;
+    expect(JSON.parse(post.body!).advisorId).toBe(ann);
+  });
+
+  test('advisor has no Advisor select, no advisors request and no advisorId', async () => {
+    const calls = mockFetch(
+      () => new Response(JSON.stringify({ id: 'new-id', version: 1 }), { status: 201 }),
+    );
+    setup();
+    await screen.findByDisplayValue('2003 Honda Accord \u00b7 ABC123');
+    expect(screen.queryByLabelText('Advisor')).toBeNull();
+    fill('85000', 'Noise');
+    submit();
+    await waitFor(() =>
+      expect(screen.getByTestId('where')).toHaveTextContent('/work-orders/new-id'),
+    );
+    expect(calls.some((c) => c.url.includes('/advisors'))).toBe(false);
+    expect(JSON.parse(calls.find((c) => c.method === 'POST')!.body!)).not.toHaveProperty(
+      'advisorId',
+    );
+  });
+
+  test('Promised time is sent as a Z ISO string when filled and omitted when empty', async () => {
+    const calls = mockFetch(
+      () => new Response(JSON.stringify({ id: 'new-id', version: 1 }), { status: 201 }),
+    );
+    setup();
+    fill('85000', 'Noise');
+    fireEvent.change(screen.getByLabelText('Promised'), { target: { value: '2027-01-05T14:30' } });
+    submit();
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    const body = JSON.parse(calls.find((c) => c.method === 'POST')!.body!);
+    expect(body.promisedAt).toBe(new Date('2027-01-05T14:30').toISOString());
+    expect(body.promisedAt).toMatch(/Z$/);
+  });
+
+  test('empty Promised time omits promisedAt', async () => {
+    const calls = mockFetch(
+      () => new Response(JSON.stringify({ id: 'new-id', version: 1 }), { status: 201 }),
+    );
+    setup();
+    fill('85000', 'Noise');
+    submit();
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    expect(JSON.parse(calls.find((c) => c.method === 'POST')!.body!)).not.toHaveProperty(
+      'promisedAt',
+    );
   });
 });

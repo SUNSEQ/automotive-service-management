@@ -1,4 +1,5 @@
 import type {
+  AdvisorOption,
   Page,
   TechnicianOption,
   WorkOrderCreateInput,
@@ -42,6 +43,14 @@ export function useTechnicians(locationId: string) {
     queryFn: () =>
       api<TechnicianOption[]>('GET', `/technicians?${new URLSearchParams({ locationId })}`),
     enabled: locationId !== '',
+  });
+}
+
+export function useAdvisors(locationId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['advisors', locationId],
+    queryFn: () => api<AdvisorOption[]>('GET', `/advisors?${new URLSearchParams({ locationId })}`),
+    enabled: enabled && locationId !== '',
   });
 }
 
