@@ -58,11 +58,31 @@ describe('allocateNumber', () => {
     const a = await makeLocation();
     const results = await Promise.all(
       Array.from({ length: 10 }, () =>
-        t.prisma.$transaction((tx) => allocateNumber(tx, a, 'WORK_ORDER')),
+        t.prisma.$transaction(async (tx) => {
+          const n = await allocateNumber(tx, a, 'WORK_ORDER');
+          await tx.$executeRaw`SELECT pg_sleep(0.05)`; // hold the row lock so the others queue
+          return n;
+        }),
       ),
     );
+    const counter = await t.prisma.locationCounter.findUniqueOrThrow({
+      where: { locationId_kind: { locationId: a, kind: 'WORK_ORDER' } },
+    });
+    expect(counter.next).toBe(1011);
     expect([...results].sort((x, y) => x - y)).toEqual(
       Array.from({ length: 10 }, (_, i) => 1001 + i),
     );
+  });
+
+  test('a rolled-back transaction does not consume a number', async () => {
+    const a = await makeLocation();
+    await expect(
+      t.prisma.$transaction(async (tx) => {
+        await allocateNumber(tx, a, 'WORK_ORDER');
+        throw new Error('abort');
+      }),
+    ).rejects.toThrow('abort');
+    const n = await t.prisma.$transaction((tx) => allocateNumber(tx, a, 'WORK_ORDER'));
+    expect(n).toBe(1001);
   });
 });

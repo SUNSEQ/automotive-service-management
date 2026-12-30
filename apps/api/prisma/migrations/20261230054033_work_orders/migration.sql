@@ -74,6 +74,8 @@ CREATE TABLE "LocationCounter" (
     "locationId" UUID NOT NULL,
     "kind" TEXT NOT NULL,
     "next" INTEGER NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "LocationCounter_pkey" PRIMARY KEY ("locationId","kind")
 );

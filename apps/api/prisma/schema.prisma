@@ -222,6 +222,8 @@ model LocationCounter {
   locationId String   @db.Uuid
   kind       String
   next       Int
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @default(now()) @updatedAt
   location   Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
 
   @@id([locationId, kind])
