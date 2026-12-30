@@ -200,6 +200,18 @@ describe('password change', () => {
     expect(res.body.code).toBe('INVALID_CREDENTIALS');
   });
 
+  test('new password equal to the current one returns 400 and keeps mustChangePassword', async () => {
+    const u = await t.createUser({ role: 'ADVISOR', mustChangePassword: true });
+    const agent = await t.loginAs(u);
+    const res = await agent
+      .post('/api/auth/change-password')
+      .send({ currentPassword: u.password, newPassword: u.password });
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('VALIDATION_FAILED');
+    expect(res.body.fieldErrors.newPassword).toBeDefined();
+    expect((await agent.get('/api/auth/me')).body.mustChangePassword).toBe(true);
+  });
+
   test('11-char new password returns 400 VALIDATION_FAILED', async () => {
     const u = await t.createUser({ role: 'ADVISOR' });
     const agent = await t.loginAs(u);

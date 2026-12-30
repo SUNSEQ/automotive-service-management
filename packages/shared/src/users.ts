@@ -1,13 +1,18 @@
 import { z } from 'zod';
-import { email, password, Role, type Timestamps } from './common.js';
+import { email, PageQuery, password, Role, type Timestamps } from './common.js';
 
 export const LoginInput = z.object({ email, password: z.string().min(1) });
 export type LoginInput = z.infer<typeof LoginInput>;
 
-export const ChangePasswordInput = z.object({
-  currentPassword: z.string().min(1),
-  newPassword: password,
-});
+export const ChangePasswordInput = z
+  .object({
+    currentPassword: z.string().min(1),
+    newPassword: password,
+  })
+  .refine((v) => v.newPassword !== v.currentPassword, {
+    message: 'New password must be different from the current password',
+    path: ['newPassword'],
+  });
 export type ChangePasswordInput = z.infer<typeof ChangePasswordInput>;
 
 export type SessionUser = {
@@ -38,6 +43,12 @@ export const UserUpdateInput = z
   })
   .partial();
 export type UserUpdateInput = z.infer<typeof UserUpdateInput>;
+
+export const UserListQuery = PageQuery.extend({ q: z.string().trim().default('') });
+export type UserListQuery = z.infer<typeof UserListQuery>;
+
+export const ResetPasswordInput = z.object({ temporaryPassword: password });
+export type ResetPasswordInput = z.infer<typeof ResetPasswordInput>;
 
 /** Never includes a password hash. */
 export type User = Timestamps & {
