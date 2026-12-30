@@ -1,15 +1,30 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { TestProviders } from '../test-utils';
 import { NewWorkOrderPage } from './NewWorkOrderPage';
 
-vi.mock('../auth/LocationContext', () => ({
-  useCurrentLocation: () => ({
-    locationId: '5b0c2a9e-8d54-4c1f-9a77-0d6b1c2e4f10',
-    setLocationId: () => undefined,
-  }),
-}));
+const locationB = '8b0c2a9e-8d54-4c1f-9a77-0d6b1c2e4f10';
+const loc = { id: '5b0c2a9e-8d54-4c1f-9a77-0d6b1c2e4f10', listeners: new Set<() => void>() };
+const switchLocation = (id: string) => {
+  loc.id = id;
+  loc.listeners.forEach((l) => l());
+};
+vi.mock('../auth/LocationContext', async () => {
+  const { useSyncExternalStore } = await import('react');
+  return {
+    useCurrentLocation: () => ({
+      locationId: useSyncExternalStore(
+        (cb) => {
+          loc.listeners.add(cb);
+          return () => loc.listeners.delete(cb);
+        },
+        () => loc.id,
+      ),
+      setLocationId: switchLocation,
+    }),
+  };
+});
 
 const ann = '6a0c2a9e-8d54-4c1f-9a77-0d6b1c2e4f10';
 const me = '7a0c2a9e-8d54-4c1f-9a77-0d6b1c2e4f10';
@@ -38,12 +53,17 @@ function mockFetch(post: () => Response) {
     calls.push({ url, method, body: init?.body as string | undefined });
     if (method === 'POST') return Promise.resolve(post());
     if (url.startsWith('/api/advisors')) {
+      const atB = url.includes(locationB);
       return Promise.resolve(
         new Response(
-          JSON.stringify([
-            { id: ann, name: 'Ann Adams' },
-            { id: me, name: 'Me' },
-          ]),
+          JSON.stringify(
+            atB
+              ? [{ id: me, name: 'Me' }]
+              : [
+                  { id: ann, name: 'Ann Adams' },
+                  { id: me, name: 'Me' },
+                ],
+          ),
           { status: 200 },
         ),
       );
@@ -89,6 +109,7 @@ const submit = () => fireEvent.click(screen.getByRole('button', { name: /create 
 
 afterEach(() => {
   vi.restoreAllMocks();
+  loc.id = locationId;
   role = 'ADVISOR';
 });
 
@@ -210,5 +231,29 @@ describe('NewWorkOrderPage', () => {
     expect(JSON.parse(calls.find((c) => c.method === 'POST')!.body!)).not.toHaveProperty(
       'promisedAt',
     );
+  });
+
+  test('switching location never submits the previous location advisor', async () => {
+    role = 'MANAGER';
+    const calls = mockFetch(
+      () => new Response(JSON.stringify({ id: 'new-id', version: 1 }), { status: 201 }),
+    );
+    setup();
+    const select = await screen.findByRole('textbox', { name: 'Advisor' });
+    await waitFor(() => expect(select).toHaveValue('Me'));
+    fireEvent.click(select);
+    fireEvent.click(await screen.findByRole('option', { name: 'Ann Adams' }));
+    await waitFor(() => expect(select).toHaveValue('Ann Adams'));
+    act(() => switchLocation(locationB));
+    await waitFor(() =>
+      expect(calls.some((c) => c.url === `/api/advisors?locationId=${locationB}`)).toBe(true),
+    );
+    await waitFor(() => expect(select).toHaveValue('Me'));
+    fill('85000', 'Noise');
+    submit();
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    const body = JSON.parse(calls.find((c) => c.method === 'POST')!.body!);
+    expect(body.locationId).toBe(locationB);
+    expect(body.advisorId).toBe(me);
   });
 });

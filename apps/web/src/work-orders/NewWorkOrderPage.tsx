@@ -54,7 +54,8 @@ export function NewWorkOrderPage() {
     vehicleId: v.vehicleId,
     mileageIn: v.mileageIn.trim() === '' ? undefined : Number(v.mileageIn),
     complaint: v.complaint,
-    advisorId: canPickAdvisor && v.advisorId !== '' ? v.advisorId : undefined,
+    advisorId:
+      canPickAdvisor && advisors?.some((a) => a.id === v.advisorId) ? v.advisorId : undefined,
     promisedAt: fromLocalInput(v.promisedAt) ?? undefined,
   });
 
@@ -72,19 +73,17 @@ export function NewWorkOrderPage() {
     },
   });
 
-  // Default the advisor to the current user once the list arrives, if they are in it.
+  // Keep advisorId valid for the loaded list: default to the current user when they are in it,
+  // otherwise clear. Re-runs when the location (and so the list) changes.
   const setFieldValue = form.setFieldValue;
+  const advisorId = form.values.advisorId;
+  const userId = user?.id;
   useEffect(() => {
-    if (
-      advisors &&
-      user &&
-      form.values.advisorId === '' &&
-      advisors.some((a) => a.id === user.id)
-    ) {
-      setFieldValue('advisorId', user.id);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [advisors, user?.id]);
+    if (!advisors) return;
+    if (advisors.some((a) => a.id === advisorId)) return;
+    const next = advisors.some((a) => a.id === userId) ? (userId ?? '') : '';
+    if (next !== advisorId) setFieldValue('advisorId', next);
+  }, [advisors, advisorId, userId, setFieldValue]);
 
   const submit = form.onSubmit(async (values) => {
     setFormError(null);
