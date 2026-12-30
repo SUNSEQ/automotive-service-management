@@ -20,6 +20,12 @@ export function VoidInvoiceModal({
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
 
+  const close = () => {
+    setReason('');
+    setError(null);
+    onClose();
+  };
+
   const submit = async () => {
     const trimmed = reason.trim();
     if (trimmed === '') return setError('Reason is required');
@@ -31,14 +37,11 @@ export function VoidInvoiceModal({
         reason: trimmed,
       }),
     );
-    if (ok) {
-      setReason('');
-      onClose();
-    }
+    if (ok) close();
   };
 
   return (
-    <Modal opened={opened} onClose={onClose} title={`Void invoice ${invoice.number}?`}>
+    <Modal opened={opened} onClose={close} title={`Void invoice ${invoice.number}?`}>
       <Textarea
         label="Reason"
         value={reason}
@@ -46,7 +49,7 @@ export function VoidInvoiceModal({
         onChange={(e) => setReason(e.currentTarget.value)}
       />
       <Group justify="flex-end" mt="md">
-        <Button variant="default" onClick={onClose}>
+        <Button variant="default" onClick={close}>
           Keep invoice
         </Button>
         <Button color="red" onClick={() => void submit()}>

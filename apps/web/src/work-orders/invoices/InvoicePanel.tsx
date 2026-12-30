@@ -1,11 +1,12 @@
-import type { Invoice, WorkOrderDetail } from '@asm/shared';
-import { Anchor, Badge, Button, Group, Modal, Stack, Table, Text, Title } from '@mantine/core';
+import { PAYMENT_METHOD_LABEL } from '@asm/shared';
+import type { Invoice, Payment, WorkOrderDetail } from '@asm/shared';
+import { Anchor, Badge, Button, Group, Stack, Table, Text, Title } from '@mantine/core';
 import { useState } from 'react';
-import { api } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import { INVOICE_STATUS_LABEL } from '../../invoices/status';
 import { formatCurrency } from '../../money';
 import type { RunMutation } from '../api';
+import { DeletePaymentModal } from './DeletePaymentModal';
 import { InvoiceHistory } from './InvoiceHistory';
 import { PaymentForm } from './PaymentForm';
 import { VoidInvoiceModal } from './VoidInvoiceModal';
@@ -16,7 +17,7 @@ const MANAGER_ROLES = ['ADMIN', 'MANAGER'];
 export function InvoicePanel({ order, run }: { order: WorkOrderDetail; run: RunMutation }) {
   const { user } = useAuth();
   const [voiding, setVoiding] = useState(false);
-  const [deleting, setDeleting] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<Payment | null>(null);
 
   if (user?.role === 'TECHNICIAN') return null;
   const active: Invoice | undefined = order.invoices.find((i) => i.voidedAt === null);
@@ -63,7 +64,7 @@ export function InvoicePanel({ order, run }: { order: WorkOrderDetail; run: RunM
                 {active.payments.map((p) => (
                   <Table.Tr key={p.id}>
                     <Table.Td>{p.receivedOn}</Table.Td>
-                    <Table.Td>{p.method}</Table.Td>
+                    <Table.Td>{PAYMENT_METHOD_LABEL[p.method]}</Table.Td>
                     <Table.Td>{p.reference ?? ''}</Table.Td>
                     <Table.Td>{formatCurrency(p.amountCents)}</Table.Td>
                     <Table.Td>{p.recordedBy.name}</Table.Td>
@@ -73,7 +74,8 @@ export function InvoicePanel({ order, run }: { order: WorkOrderDetail; run: RunM
                           size="xs"
                           color="red"
                           variant="subtle"
-                          onClick={() => setDeleting(p.id)}
+                          aria-label={`Delete payment ${formatCurrency(p.amountCents)} on ${p.receivedOn}`}
+                          onClick={() => setDeleting(p)}
                         >
                           Delete payment
                         </Button>
@@ -119,32 +121,13 @@ export function InvoicePanel({ order, run }: { order: WorkOrderDetail; run: RunM
             onClose={() => setVoiding(false)}
             run={run}
           />
-          <Modal
-            opened={deleting !== null}
+          <DeletePaymentModal
+            orderId={order.id}
+            invoice={active}
+            payment={deleting}
             onClose={() => setDeleting(null)}
-            title="Delete this payment?"
-          >
-            <Group justify="flex-end">
-              <Button variant="default" onClick={() => setDeleting(null)}>
-                Keep payment
-              </Button>
-              <Button
-                color="red"
-                onClick={() => {
-                  const paymentId = deleting;
-                  setDeleting(null);
-                  void run((version) =>
-                    api<WorkOrderDetail>(
-                      'DELETE',
-                      `/work-orders/${order.id}/invoices/${active.id}/payments/${paymentId}?version=${version}`,
-                    ),
-                  );
-                }}
-              >
-                Confirm delete
-              </Button>
-            </Group>
-          </Modal>
+            run={run}
+          />
         </Stack>
       )}
       <InvoiceHistory orderId={order.id} invoices={voided} />

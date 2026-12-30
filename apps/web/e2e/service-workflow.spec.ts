@@ -119,6 +119,24 @@ test('service workflow: estimate, approve, re-approve, complete, print, invoice,
   await expect(invoiceBadge).toHaveText('Partly paid');
   await expect(balance).toHaveText('Balance due: $97.48');
 
+  // 8b. Deleting that payment needs a reason; the balance returns. Then record it again.
+  await page
+    .getByRole('button', { name: /^Delete payment \$100\.00 on \d{4}-\d{2}-\d{2}$/ })
+    .click();
+  const deleteDialog = page.getByRole('dialog');
+  await deleteDialog.getByRole('button', { name: 'Confirm delete' }).click();
+  await expect(deleteDialog.getByText('Reason is required')).toBeVisible();
+  await deleteDialog.getByLabel('Reason').fill('Entered on the wrong invoice');
+  await deleteDialog.getByRole('button', { name: 'Confirm delete' }).click();
+  await expect(deleteDialog).toHaveCount(0);
+  await expect(invoiceBadge).toHaveText('Unpaid');
+  await expect(balance).toHaveText('Balance due: $197.48');
+  await page.getByLabel('Method').selectOption({ label: 'Cash' });
+  await page.getByLabel('Amount').fill('100.00');
+  await page.getByRole('button', { name: 'Record payment' }).click();
+  await expect(invoiceBadge).toHaveText('Partly paid');
+  await expect(balance).toHaveText('Balance due: $97.48');
+
   // 9. A Card payment at the default amount (the remaining balance) settles it.
   await expect(page.getByLabel('Amount')).toHaveValue('97.48');
   await expect(page.getByLabel('Method')).toHaveValue('CARD');
@@ -143,5 +161,5 @@ test('service workflow: estimate, approve, re-approve, complete, print, invoice,
   await expect(page.getByRole('heading', { name: 'Invoices' })).toBeVisible();
   await page.getByRole('textbox', { name: 'Status' }).click();
   await page.getByRole('option', { name: 'Paid', exact: true }).click();
-  await expect(page.getByRole('cell', { name: invoiceNumber })).toBeVisible();
+  await expect(page.getByRole('cell', { name: invoiceNumber, exact: true })).toBeVisible();
 });

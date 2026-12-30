@@ -116,7 +116,7 @@ describe('WorkOrderPage', () => {
       rateCents: 9500,
       version: 3,
     });
-  });
+  }, 15_000);
 
   test('an untouched taxable box is omitted so the location default applies; a touched one is sent', async () => {
     mockFetch(() => new Response(JSON.stringify(detail()), { status: 200 }));

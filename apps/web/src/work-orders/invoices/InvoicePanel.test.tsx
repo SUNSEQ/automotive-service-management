@@ -154,6 +154,8 @@ describe('InvoicePanel', () => {
   test('receivedOn defaults to the local date near midnight, and max is the local date', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(2026, 11, 30, 23, 30, 0));
+    // Fails loudly if the TZ pin stops working (west of UTC has a positive offset).
+    expect(new Date(2026, 11, 30, 23, 30).getTimezoneOffset()).toBeGreaterThan(0);
     await setup(detail({ invoices: [invoice()] }));
     const input = (await screen.findByLabelText('Received on')) as HTMLInputElement;
     expect(input.value).toBe('2026-12-30');
@@ -165,6 +167,8 @@ describe('InvoicePanel', () => {
     expect(await screen.findByText('Total: $197.48')).toBeTruthy();
     expect(screen.getByText('Labor: $142.50')).toBeTruthy();
     expect(screen.getByText('R1')).toBeTruthy();
+    expect(screen.getByRole('cell', { name: 'Cash' })).toBeTruthy();
+    expect(screen.queryByRole('cell', { name: 'CASH' })).toBeNull();
     const link = screen.getByRole('link', { name: 'Print invoice' });
     expect(link.getAttribute('href')).toBe('/api/work-orders/wo-1/invoices/inv-1/invoice.pdf');
     expect(link.getAttribute('target')).toBe('_blank');
@@ -174,11 +178,11 @@ describe('InvoicePanel', () => {
   test('an advisor sees no delete or void controls', async () => {
     await setup(detail({ invoices: [partly] }));
     await screen.findByText('Balance due: $147.48');
-    expect(screen.queryByRole('button', { name: 'Delete payment' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Delete payment/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Void invoice' })).toBeNull();
   });
 
-  test('a manager cannot void while payments exist, and can delete a payment', async () => {
+  test('a manager cannot void while payments exist, and deletes a payment with a reason', async () => {
     role = 'MANAGER';
     await setup(detail({ invoices: [partly] }));
     const voidBtn = (await screen.findByRole('button', {
@@ -186,12 +190,71 @@ describe('InvoicePanel', () => {
     })) as HTMLButtonElement;
     expect(voidBtn.disabled).toBe(true);
     expect(screen.getByText('Delete payments before voiding')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Delete payment' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete payment $50.00 on 2026-12-30' }));
     expect(posts()).toHaveLength(0);
     fireEvent.click(await screen.findByRole('button', { name: 'Confirm delete' }));
+    expect(await screen.findByText('Reason is required')).toBeTruthy();
+    expect(posts()).toHaveLength(0);
+    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: '  Entered twice ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm delete' }));
     await waitFor(() => expect(posts()).toHaveLength(1));
-    expect(posts()[0]!.method).toBe('DELETE');
-    expect(posts()[0]!.url).toBe('/api/work-orders/wo-1/invoices/inv-1/payments/pay-1?version=9');
+    expect(posts()[0]!.method).toBe('POST');
+    expect(posts()[0]!.url).toBe('/api/work-orders/wo-1/invoices/inv-1/payments/pay-1/delete');
+    expect(JSON.parse(posts()[0]!.body!)).toEqual({ version: 9, reason: 'Entered twice' });
+  });
+
+  test('each delete button names its payment', async () => {
+    role = 'MANAGER';
+    const two = invoice({
+      paidCents: 7000,
+      balanceCents: 12748,
+      status: 'PARTLY_PAID',
+      payments: [
+        partly.payments[0]!,
+        { ...partly.payments[0]!, id: 'pay-2', amountCents: 2000, receivedOn: '2026-12-29' },
+      ],
+    });
+    await setup(detail({ invoices: [two] }));
+    expect(
+      await screen.findByRole('button', { name: 'Delete payment $50.00 on 2026-12-30' }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Delete payment $20.00 on 2026-12-29' }),
+    ).toBeTruthy();
+  });
+
+  test('cancelling the delete-payment modal clears its reason and error', async () => {
+    role = 'MANAGER';
+    await setup(detail({ invoices: [partly] }));
+    const open = async () =>
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Delete payment $50.00 on 2026-12-30' }),
+      );
+    await open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm delete' }));
+    expect(await screen.findByText('Reason is required')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'typo' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Keep payment' }));
+    await waitFor(() => expect(screen.queryByLabelText('Reason')).toBeNull());
+    await open();
+    expect(((await screen.findByLabelText('Reason')) as HTMLTextAreaElement).value).toBe('');
+    expect(screen.queryByText('Reason is required')).toBeNull();
+    expect(posts()).toHaveLength(0);
+  });
+
+  test('cancelling the void modal clears its reason and error', async () => {
+    role = 'MANAGER';
+    await setup(detail({ invoices: [invoice()] }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Void invoice' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm void' }));
+    expect(await screen.findByText('Reason is required')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'typo' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Keep invoice' }));
+    await waitFor(() => expect(screen.queryByLabelText('Reason')).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'Void invoice' }));
+    expect(((await screen.findByLabelText('Reason')) as HTMLTextAreaElement).value).toBe('');
+    expect(screen.queryByText('Reason is required')).toBeNull();
+    expect(posts()).toHaveLength(0);
   });
 
   test('a manager voids an unpaid invoice with a reason', async () => {

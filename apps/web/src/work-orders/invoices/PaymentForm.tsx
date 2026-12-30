@@ -1,3 +1,4 @@
+import { PAYMENT_METHOD_LABEL } from '@asm/shared';
 import type { Invoice, PaymentMethod, WorkOrderDetail } from '@asm/shared';
 import { Button, Group, NativeSelect, Stack, Text, TextInput } from '@mantine/core';
 import { useState } from 'react';
@@ -12,12 +13,10 @@ export function localToday(): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-const METHODS: { value: PaymentMethod; label: string }[] = [
-  { value: 'CARD', label: 'Card' },
-  { value: 'CASH', label: 'Cash' },
-  { value: 'CHECK', label: 'Check' },
-  { value: 'OTHER', label: 'Other' },
-];
+/** Card first: it is the default method. */
+const METHODS: { value: PaymentMethod; label: string }[] = (
+  ['CARD', 'CASH', 'CHECK', 'OTHER'] as const
+).map((value) => ({ value, label: PAYMENT_METHOD_LABEL[value] }));
 
 export function PaymentForm({
   orderId,
