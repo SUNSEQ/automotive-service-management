@@ -1,9 +1,29 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import { chromium, type Browser } from 'playwright-core';
 
+const MAX_RENDERS = 2;
+
 @Injectable()
 export class PdfService implements OnModuleDestroy {
   private browser: Promise<Browser> | null = null;
+  private inFlight = 0;
+  private readonly waiters: Array<() => void> = [];
+
+  /** FIFO semaphore: at most MAX_RENDERS renders at once. */
+  private async acquire(): Promise<void> {
+    if (this.inFlight < MAX_RENDERS) {
+      this.inFlight++;
+      return;
+    }
+    // The releasing render hands its slot straight to the next waiter (inFlight is unchanged).
+    await new Promise<void>((resolve) => this.waiters.push(resolve));
+  }
+
+  private release(): void {
+    const next = this.waiters.shift();
+    if (next) next();
+    else this.inFlight--;
+  }
 
   private launch(): Promise<Browser> {
     if (!this.browser) {
@@ -11,7 +31,10 @@ export class PdfService implements OnModuleDestroy {
       const launching = chromium.launch({
         executablePath,
         // Inside the container Chromium runs as a non-root user without its own sandbox.
-        args: executablePath ? ['--no-sandbox'] : [],
+        // /dev/shm is tiny in containers; without this Chromium crashes on larger pages.
+        args: executablePath
+          ? ['--no-sandbox', '--disable-dev-shm-usage']
+          : ['--disable-dev-shm-usage'],
       });
       // A failed launch, or a Chromium that later dies, must not stay cached; the next render relaunches.
       launching.then(
@@ -30,6 +53,15 @@ export class PdfService implements OnModuleDestroy {
 
   /** Renders self-contained HTML to a Letter PDF: no JavaScript, no network. */
   async render(html: string): Promise<Buffer> {
+    await this.acquire();
+    try {
+      return await this.renderNow(html);
+    } finally {
+      this.release();
+    }
+  }
+
+  private async renderNow(html: string): Promise<Buffer> {
     const browser = await this.launch();
     const context = await browser.newContext({ javaScriptEnabled: false });
     try {

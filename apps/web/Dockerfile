@@ -6,6 +6,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY packages/shared/package.json packages/shared/
 COPY apps/web/package.json apps/web/
 RUN pnpm install --frozen-lockfile --filter web...
+COPY scripts scripts
 COPY packages/shared packages/shared
 COPY apps/web apps/web
 RUN pnpm --filter web build

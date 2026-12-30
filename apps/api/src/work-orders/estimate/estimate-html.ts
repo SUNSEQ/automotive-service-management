@@ -8,7 +8,7 @@ export type EstimateView = {
 };
 
 /** Integer cents to `$1,234.56`. */
-function money(cents: number): string {
+export function money(cents: number): string {
   const sign = cents < 0 ? '-' : '';
   const abs = Math.abs(cents);
   const dollars = Math.floor(abs / 100)

@@ -9,6 +9,7 @@ import type {
   VoidInvoiceInput,
   WorkOrderDetail,
 } from '@asm/shared';
+import type { Invoice } from '@asm/shared';
 import { AuditService } from '../../audit/audit.service';
 import { AppError, conflict, notFound } from '../../common/app-errors';
 import { CustomersService } from '../../customers/customers.service';
@@ -104,6 +105,14 @@ export class InvoicesService {
       });
       return this.orders.loadDetail(tx, workOrderId, actor);
     });
+  }
+
+  /** The invoice for printing; the order lookup applies the viewer's location scope (404 if out). */
+  async findForPdf(viewer: SessionUser, workOrderId: string, invoiceId: string): Promise<Invoice> {
+    const detail = await this.orders.get(viewer, workOrderId);
+    const invoice = detail.invoices.find((i) => i.id === invoiceId);
+    if (!invoice) throw notFound();
+    return invoice;
   }
 
   /** The invoice must belong to this order; call after lockForUpdate. */
