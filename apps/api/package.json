@@ -4,16 +4,16 @@
   "private": true,
   "type": "commonjs",
   "scripts": {
-    "prebuild": "pnpm --filter @asm/shared build && prisma generate",
+    "prebuild": "node ../../scripts/ensure-shared.mjs && prisma generate",
     "build": "nest build",
-    "predev": "pnpm --filter @asm/shared build && prisma generate",
+    "predev": "node ../../scripts/ensure-shared.mjs && prisma generate",
     "dev": "nest start --watch",
     "start": "node dist/main.js",
-    "pretypecheck": "pnpm --filter @asm/shared build && prisma generate",
+    "pretypecheck": "node ../../scripts/ensure-shared.mjs && prisma generate",
     "typecheck": "tsc --noEmit",
-    "pretest": "pnpm --filter @asm/shared build && prisma generate",
+    "pretest": "node ../../scripts/ensure-shared.mjs && prisma generate",
     "test": "vitest run --passWithNoTests",
-    "pretest:int": "pnpm --filter @asm/shared build && prisma generate",
+    "pretest:int": "node ../../scripts/ensure-shared.mjs && prisma generate",
     "test:int": "vitest run --config vitest.int.config.ts"
   },
   "prisma": {

@@ -23,6 +23,7 @@ const order = (over: Partial<WorkOrderDetail> = {}): WorkOrderDetail => ({
   approvedTotalCents: null,
   totals: { laborCents: 0, partsCents: 0, taxableCents: 0, taxCents: 0, totalCents: 0 },
   jobs: [],
+  invoices: [],
   ...over,
 });
 

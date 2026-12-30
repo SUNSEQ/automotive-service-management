@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { PageQuery } from './common.js';
+import type { Invoice } from './invoices.js';
 
 export const WorkOrderStatus = z.enum([
   'ESTIMATE',
@@ -66,6 +67,9 @@ export type WorkOrderListQuery = z.infer<typeof WorkOrderListQuery>;
 
 export const TechniciansQuery = z.object({ locationId: uuid });
 export type TechniciansQuery = z.infer<typeof TechniciansQuery>;
+
+export const AdvisorsQuery = z.object({ locationId: uuid });
+export type AdvisorsQuery = z.infer<typeof AdvisorsQuery>;
 
 const jobFields = z.object({
   title: z.string().trim().min(1).max(200),
@@ -181,6 +185,8 @@ export type WorkOrderDetail = WorkOrderSummary & {
   approvedTotalCents: number | null;
   totals: WorkOrderTotals;
   jobs: Job[];
+  invoices: Invoice[];
 };
 
 export type TechnicianOption = { id: string; name: string };
+export type AdvisorOption = { id: string; name: string };

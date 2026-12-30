@@ -25,6 +25,9 @@ export type ErrorCode =
   | 'NOTHING_TO_APPROVE'
   | 'LOCATION_INACTIVE'
   | 'ESTIMATE_UNAVAILABLE'
+  | 'OVERPAYMENT'
+  | 'INVOICE_VOID'
+  | 'INVOICE_HAS_PAYMENTS'
   | 'INTERNAL_ERROR';
 
 export type ApiError = {

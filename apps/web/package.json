@@ -4,13 +4,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "predev": "pnpm --filter @asm/shared build",
+    "predev": "node ../../scripts/ensure-shared.mjs",
     "dev": "vite",
-    "prebuild": "pnpm --filter @asm/shared build",
+    "prebuild": "node ../../scripts/ensure-shared.mjs",
     "build": "tsc --noEmit && vite build",
-    "pretypecheck": "pnpm --filter @asm/shared build",
+    "pretypecheck": "node ../../scripts/ensure-shared.mjs",
     "typecheck": "tsc --noEmit && tsc --noEmit -p e2e",
-    "pretest": "pnpm --filter @asm/shared build",
+    "pretest": "node ../../scripts/ensure-shared.mjs",
     "test": "vitest run --passWithNoTests",
     "test:e2e": "playwright test --config e2e/playwright.config.ts"
   },

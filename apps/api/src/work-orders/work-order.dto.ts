@@ -126,5 +126,6 @@ export function toDetail(row: WorkOrderRow, viewer: SessionUser): WorkOrderDetai
     approvedTotalCents: row.approvedTotalCents,
     totals,
     jobs,
+    invoices: [], // filled by Phase 2b Task 3
   };
 }

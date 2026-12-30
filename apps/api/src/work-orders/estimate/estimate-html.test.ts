@@ -26,6 +26,7 @@ const detail: WorkOrderDetail = {
     taxCents: 357,
     totalCents: 20129,
   },
+  invoices: [],
   jobs: [
     {
       id: 'j',
