@@ -5,11 +5,11 @@ import type {
   PartLine,
   SessionUser,
   WorkOrderDetail,
-  WorkOrderStatus,
   WorkOrderSummary,
   WorkOrderTotals,
 } from '@asm/shared';
 import { computeTotals, laborAmountCents, partAmountCents } from './rules/money';
+import { needsReapproval } from './rules/status';
 
 /** Display-only relations (names, codes, labels) read through Prisma per the module-boundary rule. */
 export const workOrderInclude = {
@@ -28,22 +28,6 @@ export const workOrderInclude = {
 } satisfies Prisma.WorkOrderInclude;
 
 export type WorkOrderRow = Prisma.WorkOrderGetPayload<{ include: typeof workOrderInclude }>;
-
-/**
- * Task 6 replaces this with the shared rule in rules/status.ts.
- * No approved total recorded means there is nothing to exceed.
- */
-function needsReapproval(
-  status: WorkOrderStatus,
-  totalCents: number,
-  approvedTotalCents: number | null,
-): boolean {
-  return (
-    (status === 'APPROVED' || status === 'IN_PROGRESS') &&
-    approvedTotalCents !== null &&
-    totalCents > approvedTotalCents
-  );
-}
 
 function toLaborLine(line: WorkOrderRow['jobs'][number]['laborLines'][number]): LaborLine {
   const hours = Number(line.hours);

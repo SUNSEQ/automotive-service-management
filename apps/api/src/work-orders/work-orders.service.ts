@@ -1,8 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma, WorkOrder } from '@prisma/client';
 import type {
+  ApproveChangesInput,
   Page,
   SessionUser,
+  TransitionInput,
   WorkOrderCreateInput,
   WorkOrderDetail,
   WorkOrderListQuery,
@@ -18,6 +20,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { UsersService } from '../users/users.service';
 import { VehiclesService } from '../vehicles/vehicles.service';
 import { allocateNumber } from './numbering';
+import { canTransition, completionProblems, needsReapproval } from './rules/status';
 import { toDetail, toSummary, workOrderInclude } from './work-order.dto';
 
 const AUDIT_ENTITY = 'WorkOrder';
@@ -208,6 +211,85 @@ export class WorkOrdersService {
           after: afterView,
         });
       }
+      return this.loadDetail(tx, id, actor);
+    });
+  }
+
+  /** Lock, validate the move and its guards, change status, audit; all in one transaction. */
+  transition(actor: SessionUser, id: string, input: TransitionInput): Promise<WorkOrderDetail> {
+    return this.prisma.$transaction(async (tx) => {
+      const before = await this.lockForUpdate(tx, id, input.version, actor);
+      if (!canTransition(before.status, input.to)) {
+        throw conflict('INVALID_TRANSITION', `Cannot move from ${before.status} to ${input.to}`);
+      }
+      const current = await this.loadDetail(tx, id, actor);
+      const data: Prisma.WorkOrderUncheckedUpdateInput = { status: input.to };
+      if (input.to === 'APPROVED') {
+        const lineCount = current.jobs.reduce(
+          (n, j) => n + j.laborLines.length + j.partLines.length,
+          0,
+        );
+        if (lineCount === 0) throw conflict('NOTHING_TO_APPROVE', 'Add at least one line first');
+        data.approvedTotalCents = current.totals.totalCents;
+      } else if (input.to === 'COMPLETED') {
+        const problems = completionProblems(
+          current.jobs.map((j) => ({
+            title: j.title,
+            lineCount: j.laborLines.length + j.partLines.length,
+          })),
+        );
+        if (problems.length > 0)
+          throw conflict('COMPLETION_REQUIREMENTS_UNMET', problems.join('; '));
+        if (needsReapproval(before.status, current.totals.totalCents, before.approvedTotalCents)) {
+          throw conflict('REAPPROVAL_REQUIRED', 'The total increased; approve the changes first');
+        }
+        data.completedAt = new Date();
+      }
+      const after = await tx.workOrder.update({ where: { id }, data });
+      await this.audit.record(tx, {
+        userId: actor.id,
+        entityType: AUDIT_ENTITY,
+        entityId: id,
+        action: 'UPDATE',
+        before: {
+          status: before.status,
+          completedAt: before.completedAt?.toISOString() ?? null,
+          approvedTotalCents: before.approvedTotalCents,
+        },
+        after: {
+          status: after.status,
+          completedAt: after.completedAt?.toISOString() ?? null,
+          approvedTotalCents: after.approvedTotalCents,
+        },
+      });
+      return this.loadDetail(tx, id, actor);
+    });
+  }
+
+  /** The customer accepted the higher total: record it as the new approved total. */
+  approveChanges(
+    actor: SessionUser,
+    id: string,
+    input: ApproveChangesInput,
+  ): Promise<WorkOrderDetail> {
+    return this.prisma.$transaction(async (tx) => {
+      const before = await this.lockForUpdate(tx, id, input.version, actor);
+      const current = await this.loadDetail(tx, id, actor);
+      if (!current.needsReapproval) {
+        throw conflict('NOTHING_TO_APPROVE', 'There are no changes to approve');
+      }
+      await tx.workOrder.update({
+        where: { id },
+        data: { approvedTotalCents: current.totals.totalCents },
+      });
+      await this.audit.record(tx, {
+        userId: actor.id,
+        entityType: AUDIT_ENTITY,
+        entityId: id,
+        action: 'UPDATE',
+        before: { approvedTotalCents: before.approvedTotalCents },
+        after: { approvedTotalCents: current.totals.totalCents },
+      });
       return this.loadDetail(tx, id, actor);
     });
   }

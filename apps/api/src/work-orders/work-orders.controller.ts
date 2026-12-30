@@ -1,5 +1,11 @@
-import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
-import { WorkOrderCreateInput, WorkOrderListQuery, WorkOrderUpdateInput } from '@asm/shared';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
+import {
+  ApproveChangesInput,
+  TransitionInput,
+  WorkOrderCreateInput,
+  WorkOrderListQuery,
+  WorkOrderUpdateInput,
+} from '@asm/shared';
 import type { Page, SessionUser, WorkOrderDetail, WorkOrderSummary } from '@asm/shared';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { Roles } from '../auth/roles.decorator';
@@ -43,5 +49,27 @@ export class WorkOrdersController {
     @Body(new ZodPipe(WorkOrderUpdateInput)) body: WorkOrderUpdateInput,
   ): Promise<WorkOrderDetail> {
     return this.orders.update(user, id, body);
+  }
+
+  @Roles('ADMIN', 'MANAGER', 'ADVISOR')
+  @Post(':id/transitions')
+  @HttpCode(200)
+  transition(
+    @CurrentUser() user: SessionUser,
+    @Param('id', idPipe) id: string,
+    @Body(new ZodPipe(TransitionInput)) body: TransitionInput,
+  ): Promise<WorkOrderDetail> {
+    return this.orders.transition(user, id, body);
+  }
+
+  @Roles('ADMIN', 'MANAGER', 'ADVISOR')
+  @Post(':id/approve-changes')
+  @HttpCode(200)
+  approveChanges(
+    @CurrentUser() user: SessionUser,
+    @Param('id', idPipe) id: string,
+    @Body(new ZodPipe(ApproveChangesInput)) body: ApproveChangesInput,
+  ): Promise<WorkOrderDetail> {
+    return this.orders.approveChanges(user, id, body);
   }
 }
