@@ -22,13 +22,16 @@ const PAGE_SIZE = 25;
 
 export function InvoicesPage() {
   const { locationId } = useCurrentLocation();
-  const [filter, setFilter] = useState<{ status: InvoiceListStatus; page: number }>({
-    status: 'OUTSTANDING',
-    page: 1,
-  });
+  const [filter, setFilter] = useState<{
+    status: InvoiceListStatus;
+    page: number;
+    pageLocation: string;
+  }>({ status: 'OUTSTANDING', page: 1, pageLocation: locationId });
+  // A page number belongs to the location it was chosen in; another location starts at 1.
+  const page = filter.pageLocation === locationId ? filter.page : 1;
 
   const query = useInvoices(
-    { locationId, status: filter.status, page: filter.page, pageSize: PAGE_SIZE },
+    { locationId, status: filter.status, page, pageSize: PAGE_SIZE },
     { enabled: locationId !== '' },
   );
   const items = query.data?.items ?? [];
@@ -49,7 +52,9 @@ export function InvoicesPage() {
           allowDeselect={false}
           data={INVOICE_LIST_STATUS_OPTIONS}
           value={filter.status}
-          onChange={(v) => v && setFilter({ status: v as InvoiceListStatus, page: 1 })}
+          onChange={(v) =>
+            v && setFilter({ status: v as InvoiceListStatus, page: 1, pageLocation: locationId })
+          }
         />
       </Group>
       {loadError && <Alert color="red">{loadError}</Alert>}
@@ -87,8 +92,8 @@ export function InvoicesPage() {
       </Table>
       {total > PAGE_SIZE && (
         <Pagination
-          value={filter.page}
-          onChange={(page) => setFilter((f) => ({ ...f, page }))}
+          value={page}
+          onChange={(p) => setFilter((f) => ({ ...f, page: p, pageLocation: locationId }))}
           total={Math.ceil(total / PAGE_SIZE)}
         />
       )}

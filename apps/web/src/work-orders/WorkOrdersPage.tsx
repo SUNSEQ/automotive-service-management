@@ -26,17 +26,20 @@ const STATUS_OPTIONS = WorkOrderStatus.options.map((s) => ({ value: s, label: st
 export function WorkOrdersPage() {
   const { user } = useAuth();
   const { locationId } = useCurrentLocation();
-  const [filter, setFilter] = useState<{ status: WorkOrderStatus | null; page: number }>({
-    status: null,
-    page: 1,
-  });
+  const [filter, setFilter] = useState<{
+    status: WorkOrderStatus | null;
+    page: number;
+    pageLocation: string;
+  }>({ status: null, page: 1, pageLocation: locationId });
+  // A page number belongs to the location it was chosen in; another location starts at 1.
+  const page = filter.pageLocation === locationId ? filter.page : 1;
   const isTech = user?.role === 'TECHNICIAN';
 
   const query = useWorkOrders(
     {
       locationId,
       status: filter.status ?? undefined,
-      page: filter.page,
+      page,
       pageSize: PAGE_SIZE,
     },
     { enabled: locationId !== '' },
@@ -60,7 +63,9 @@ export function WorkOrdersPage() {
           w={200}
           data={STATUS_OPTIONS}
           value={filter.status}
-          onChange={(v) => setFilter({ status: v as WorkOrderStatus | null, page: 1 })}
+          onChange={(v) =>
+            setFilter({ status: v as WorkOrderStatus | null, page: 1, pageLocation: locationId })
+          }
         />
       </Group>
       {loadError && <Alert color="red">{loadError}</Alert>}
@@ -99,8 +104,8 @@ export function WorkOrdersPage() {
       </Table>
       {total > PAGE_SIZE && (
         <Pagination
-          value={filter.page}
-          onChange={(page) => setFilter((f) => ({ ...f, page }))}
+          value={page}
+          onChange={(p) => setFilter((f) => ({ ...f, page: p, pageLocation: locationId }))}
           total={Math.ceil(total / PAGE_SIZE)}
         />
       )}
