@@ -98,6 +98,13 @@ export class WorkOrdersService {
     return tx.workOrder.findUniqueOrThrow({ where: { id } });
   }
 
+  /** Jobs, lines and header fields change only while the order is still open. */
+  assertEditable(order: Pick<WorkOrder, 'status'>): void {
+    if (!EDITABLE.includes(order.status)) {
+      throw conflict('WORK_ORDER_LOCKED', 'This work order can no longer be edited');
+    }
+  }
+
   async list(viewer: SessionUser, query: WorkOrderListQuery): Promise<Page<WorkOrderSummary>> {
     const where: Prisma.WorkOrderWhereInput = {
       AND: [
@@ -177,9 +184,7 @@ export class WorkOrdersService {
   ): Promise<WorkOrderDetail> {
     return this.prisma.$transaction(async (tx) => {
       const before = await this.lockForUpdate(tx, id, input.version, actor);
-      if (!EDITABLE.includes(before.status)) {
-        throw conflict('WORK_ORDER_LOCKED', 'This work order can no longer be edited');
-      }
+      this.assertEditable(before);
       const data: Prisma.WorkOrderUncheckedUpdateInput = {};
       if (input.mileageIn !== undefined) data.mileageIn = input.mileageIn;
       if (input.complaint !== undefined) data.complaint = input.complaint;

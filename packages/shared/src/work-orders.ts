@@ -89,13 +89,14 @@ export type LaborLineCreateInput = z.infer<typeof LaborLineCreateInput>;
 export const LaborLineUpdateInput = laborFields.partial().extend({ version });
 export type LaborLineUpdateInput = z.infer<typeof LaborLineUpdateInput>;
 
+const partNumber = z
+  .string()
+  .trim()
+  .max(50)
+  .transform((v) => (v === '' ? undefined : v));
+
 const partFields = z.object({
-  partNumber: z
-    .string()
-    .trim()
-    .max(50)
-    .transform((v) => (v === '' ? undefined : v))
-    .optional(),
+  partNumber: partNumber.optional(),
   description: z.string().trim().min(1).max(200),
   quantity,
   unitCostCents: cents,
@@ -104,7 +105,10 @@ const partFields = z.object({
 });
 export const PartLineCreateInput = partFields.extend({ version });
 export type PartLineCreateInput = z.infer<typeof PartLineCreateInput>;
-export const PartLineUpdateInput = partFields.partial().extend({ version });
+// On update, null clears the part number; blank or absent means no change.
+export const PartLineUpdateInput = partFields
+  .partial()
+  .extend({ version, partNumber: partNumber.nullable().optional() });
 export type PartLineUpdateInput = z.infer<typeof PartLineUpdateInput>;
 
 export const VersionQuery = z.object({ version: z.coerce.number().int().min(1) });

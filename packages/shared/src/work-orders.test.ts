@@ -47,6 +47,22 @@ describe('work orders', () => {
     );
   });
 
+  test('PartLineUpdateInput: null clears the part number, blank means no change', () => {
+    expect(PartLineUpdateInput.parse({ version: 1, partNumber: null }).partNumber).toBeNull();
+    expect(PartLineUpdateInput.parse({ version: 1, partNumber: '' }).partNumber).toBeUndefined();
+    expect(PartLineUpdateInput.parse({ version: 1 }).partNumber).toBeUndefined();
+    expect(
+      PartLineCreateInput.safeParse({
+        version: 1,
+        description: 'Oil',
+        quantity: 1,
+        unitCostCents: 1,
+        unitPriceCents: 1,
+        partNumber: null,
+      }).success,
+    ).toBe(false);
+  });
+
   test('PartLineCreateInput validates quantity', () => {
     const base = { version: 1, description: 'Oil', unitCostCents: 500, unitPriceCents: 1299 };
     expect(PartLineCreateInput.safeParse({ ...base, quantity: 0.0005 }).success).toBe(false);
