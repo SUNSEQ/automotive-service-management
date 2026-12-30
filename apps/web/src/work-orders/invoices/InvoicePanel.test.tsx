@@ -2,7 +2,7 @@ import type { Invoice, WorkOrderDetail } from '@asm/shared';
 import { Notifications } from '@mantine/notifications';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { TestProviders } from '../../test-utils';
 import { WorkOrderPage } from '../WorkOrderPage';
 
@@ -110,6 +110,16 @@ async function setup(current: WorkOrderDetail) {
 }
 
 const posts = () => calls.filter((c) => c.method !== 'GET');
+
+// West of UTC, 23:30 local is already tomorrow in UTC, so a toISOString() date would be wrong.
+const originalTZ = process.env.TZ;
+beforeAll(() => {
+  process.env.TZ = 'America/Los_Angeles';
+});
+afterAll(() => {
+  if (originalTZ === undefined) delete process.env.TZ;
+  else process.env.TZ = originalTZ;
+});
 
 beforeEach(() => {
   role = 'ADVISOR';
@@ -231,9 +241,13 @@ describe('InvoicePanel', () => {
     expect(screen.queryByText(/Balance due/)).toBeNull();
   });
 
-  test('a technician sees no invoices', async () => {
+  test('a technician sees no invoice panel, payment form or Issue invoice', async () => {
     role = 'TECHNICIAN';
-    await setup(detail({ invoices: [] }));
-    expect(screen.queryByText(/Invoice /)).toBeNull();
+    await setup(detail({ status: 'COMPLETED', invoices: [partly] }));
+    expect(screen.queryByText(/Balance due/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Record payment' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Print invoice' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Issue invoice' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reopen' })).toBeNull();
   });
 });
