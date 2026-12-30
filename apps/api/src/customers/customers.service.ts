@@ -10,6 +10,7 @@ import type {
 } from '@asm/shared';
 import { AuditService } from '../audit/audit.service';
 import { notFound } from '../common/app-errors';
+import { escapeLike } from '../common/like';
 import { PrismaService } from '../prisma/prisma.service';
 import { toVehicleDto } from '../vehicles/vehicle.dto';
 
@@ -18,9 +19,9 @@ const AUDIT_ENTITY = 'Customer';
 export type CustomerListItem = Customer & { vehicleCount: number };
 export type CustomerDetail = Customer & { vehicles: Vehicle[] };
 
-/** Prisma does not escape LIKE wildcards in contains/ILIKE; do it so % and _ match literally. */
-const escapeLike = (s: string): string => s.replace(/[\\%_]/g, '\\$&');
 const digitsOf = (s: string): string => s.replace(/\D/g, '');
+/** Only phone-shaped queries (digits and phone punctuation) search phone numbers. */
+const looksLikePhone = (s: string): boolean => /^[\d\s().+-]+$/.test(s) && /\d/.test(s);
 
 function toDto(row: CustomerRow): Customer {
   return {
@@ -74,8 +75,10 @@ function searchWhere(q: string): Prisma.CustomerWhereInput {
   if (words.length > 1) {
     or.push({ AND: words.map((w) => ({ OR: [{ firstName: has(w) }, { lastName: has(w) }] })) });
   }
-  const digits = digitsOf(q);
-  if (digits) or.push({ phoneDigits: { contains: digits } });
+  // Plates are stored uppercased with whitespace removed.
+  const plate = q.replace(/\s+/g, '');
+  if (plate && plate !== q) or.push({ vehicles: { some: { licensePlate: has(plate) } } });
+  if (looksLikePhone(q)) or.push({ phoneDigits: { contains: digitsOf(q) } });
   return { OR: or };
 }
 

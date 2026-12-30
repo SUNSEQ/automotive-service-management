@@ -200,5 +200,17 @@ describe('users', () => {
     });
     expect(rows.map((r) => r.action)).toEqual(['CREATE', 'UPDATE', 'UPDATE']);
     expect(JSON.stringify(rows.map((r) => r.changes))).not.toMatch(/passwordHash|argon2|temp/i);
+    // the reset row is never empty, even when mustChangePassword was already true
+    expect(rows[2].changes).toMatchObject({ after: { passwordReset: true } });
+  });
+
+  test('user search treats % and _ literally', async () => {
+    const { http } = await admin();
+    await t.createUser({ role: 'ADVISOR', email: 'pct%user@x.com' });
+    await t.createUser({ role: 'ADVISOR', email: 'plain@x.com' });
+    const pct = await http.get('/api/users').query({ q: '%' });
+    expect(pct.body.items.map((u: { email: string }) => u.email)).toEqual(['pct%user@x.com']);
+    const us = await http.get('/api/users').query({ q: 'n_u' });
+    expect(us.body.total).toBe(0);
   });
 });

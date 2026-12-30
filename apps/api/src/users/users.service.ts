@@ -12,6 +12,7 @@ import type {
 import { AuditService } from '../audit/audit.service';
 import { hashPassword } from '../auth/password';
 import { AppError, conflict, notFound } from '../common/app-errors';
+import { escapeLike } from '../common/like';
 import { LocationsService } from '../locations/locations.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { wouldLeaveNoActiveAdmin } from './last-admin';
@@ -69,11 +70,12 @@ export class UsersService {
   ) {}
 
   async list(query: PageQuery & { q: string }): Promise<Page<UserDto>> {
+    const q = escapeLike(query.q);
     const where: Prisma.UserWhereInput = query.q
       ? {
           OR: [
-            { name: { contains: query.q, mode: 'insensitive' } },
-            { email: { contains: query.q, mode: 'insensitive' } },
+            { name: { contains: q, mode: 'insensitive' } },
+            { email: { contains: q, mode: 'insensitive' } },
           ],
         }
       : {};
@@ -200,7 +202,9 @@ export class UsersService {
         entityId: id,
         action: 'UPDATE',
         before: auditView(before),
-        after: auditView(updated),
+        // `passwordReset` keeps the event visible even when mustChangePassword was already true
+        // (passwordHash itself is stripped by AuditService).
+        after: { ...auditView(updated), passwordReset: true },
       });
     });
   }

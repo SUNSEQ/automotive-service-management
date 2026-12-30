@@ -127,6 +127,27 @@ describe('customers', () => {
     expect(names(await search('abc123'))).toEqual(['Jane Smith']);
     expect(names(await search('ABC123'))).toEqual(['Jane Smith']);
     expect(names(await search('3A0043'))).toEqual(['Jane Smith']);
+    expect(names(await search('abc 123'))).toEqual(['Jane Smith']);
+    expect(names(await search(' A B C1 23 '))).toEqual(['Jane Smith']);
+  });
+
+  test('digits inside a plate do not trigger the phone match', async () => {
+    const jane = await seed({ phone: '555-0123' });
+    await seed({ firstName: 'Bob', lastName: 'Jones', phone: '555-9999' });
+    await t.prisma.vehicle.create({
+      data: {
+        customerId: jane.id,
+        year: 2020,
+        make: 'Honda',
+        model: 'Civic',
+        licensePlate: 'XYZ999',
+      },
+    });
+    // Bob's phone contains 999 but q is a plate, not a phone number.
+    expect(names(await search('XYZ999'))).toEqual(['Jane Smith']);
+    expect(names(await search('XYZ 999'))).toEqual(['Jane Smith']);
+    // genuine phone-looking queries still work
+    expect(names(await search('555-9999'))).toEqual(['Bob Jones']);
   });
 
   test('%, _ and apostrophes match literally', async () => {
