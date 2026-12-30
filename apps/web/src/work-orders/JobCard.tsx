@@ -1,5 +1,6 @@
 import type { Job, WorkOrderDetail } from '@asm/shared';
-import { Button, Card, Group, Select, Stack, Text, Textarea, Title } from '@mantine/core';
+import { Button, Card, Group, Modal, Select, Stack, Text, Textarea, Title } from '@mantine/core';
+import { useState } from 'react';
 import { api } from '../api/client';
 import { useTechnicians } from './api';
 import type { RunMutation } from './api';
@@ -20,22 +21,48 @@ export function JobCard({
   showCost: boolean;
   run: RunMutation;
 }) {
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const technicians = useTechnicians(canEdit ? order.locationId : '');
   const patch = (body: Record<string, unknown>) =>
-    run(() =>
+    run((version) =>
       api<WorkOrderDetail>('PATCH', `/work-orders/${order.id}/jobs/${job.id}`, {
         ...body,
-        version: order.version,
+        version,
       }),
     );
   const options = [
     { value: UNASSIGNED, label: 'Unassigned' },
     ...(technicians.data ?? []).map((t) => ({ value: t.id, label: t.name })),
   ];
-  const lineProps = { orderId: order.id, version: order.version, job, canEdit, run };
+  const lineProps = { orderId: order.id, job, canEdit, run };
 
   return (
     <Card withBorder>
+      <Modal
+        opened={confirmDelete}
+        onClose={() => setConfirmDelete(false)}
+        title={`Delete job "${job.title}"?`}
+      >
+        <Group justify="flex-end">
+          <Button variant="default" onClick={() => setConfirmDelete(false)}>
+            Keep job
+          </Button>
+          <Button
+            color="red"
+            onClick={() => {
+              setConfirmDelete(false);
+              void run((version) =>
+                api<WorkOrderDetail>(
+                  'DELETE',
+                  `/work-orders/${order.id}/jobs/${job.id}?version=${version}`,
+                ),
+              );
+            }}
+          >
+            Confirm delete job
+          </Button>
+        </Group>
+      </Modal>
       <Stack>
         <Group justify="space-between">
           <Title order={4}>{job.title}</Title>
@@ -45,14 +72,7 @@ export function JobCard({
               color="red"
               variant="subtle"
               aria-label={`Delete job ${job.title}`}
-              onClick={() =>
-                void run(() =>
-                  api<WorkOrderDetail>(
-                    'DELETE',
-                    `/work-orders/${order.id}/jobs/${job.id}?version=${order.version}`,
-                  ),
-                )
-              }
+              onClick={() => setConfirmDelete(true)}
             >
               Delete job
             </Button>

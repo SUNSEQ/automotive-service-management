@@ -26,7 +26,7 @@ const order = (over: Partial<WorkOrderDetail> = {}): WorkOrderDetail => ({
   ...over,
 });
 
-const run = vi.fn((fn: () => Promise<WorkOrderDetail>) => fn().then(() => true));
+const run = vi.fn((fn: (version: number) => Promise<WorkOrderDetail>) => fn(7).then(() => true));
 const setup = (o: WorkOrderDetail) =>
   render(
     <TestProviders>

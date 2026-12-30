@@ -14,17 +14,20 @@ import {
   Title,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api, ApiRequestError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { formatCurrency } from '../money';
 import { useWorkOrder, useWorkOrderMutation } from './api';
+import type { RunMutation } from './api';
 import { JobCard } from './JobCard';
 import { StatusActions } from './StatusActions';
 import { statusLabel } from './status';
 import { TotalsPanel } from './TotalsPanel';
 
+/** Mirrors assertEditable in apps/api/src/work-orders/work-orders.service.ts. */
 const EDITABLE = ['ESTIMATE', 'APPROVED', 'IN_PROGRESS'];
 
 function toLocalInput(iso: string | null): string {
@@ -34,13 +37,19 @@ function toLocalInput(iso: string | null): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+function errorMessage(err: unknown): string {
+  if (!(err instanceof ApiRequestError)) return 'Unable to reach the server';
+  const first = Object.values(err.error.fieldErrors ?? {})[0]?.[0];
+  return first ? `${err.error.message}: ${first}` : err.error.message;
+}
+
 function HeaderEditor({
   order,
   run,
   onDone,
 }: {
   order: WorkOrderDetail;
-  run: (fn: () => Promise<WorkOrderDetail>) => Promise<boolean>;
+  run: RunMutation;
   onDone(): void;
 }) {
   const [mileage, setMileage] = useState(String(order.mileageIn));
@@ -52,9 +61,9 @@ function HeaderEditor({
     if (!/^\d+$/.test(mileage.trim())) return setError('Mileage must be a whole number');
     if (complaint.trim() === '') return setError('Complaint is required');
     setError(null);
-    const ok = await run(() =>
+    const ok = await run((version) =>
       api<WorkOrderDetail>('PATCH', `/work-orders/${order.id}`, {
-        version: order.version,
+        version,
         mileageIn: Number(mileage),
         complaint: complaint.trim(),
         promisedAt: promised === '' ? null : new Date(promised).toISOString(),
@@ -100,7 +109,10 @@ export function WorkOrderPage() {
   const { id = '' } = useParams();
   const { user } = useAuth();
   const query = useWorkOrder(id);
+  const queryClient = useQueryClient();
   const mutation = useWorkOrderMutation((fn: () => Promise<WorkOrderDetail>) => fn());
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const [reloadKey, setReloadKey] = useState(0);
   const [stale, setStale] = useState(false);
   const [editingHeader, setEditingHeader] = useState(false);
   const [newJob, setNewJob] = useState<string | null>(null);
@@ -108,9 +120,17 @@ export function WorkOrderPage() {
   const isTech = user?.role === 'TECHNICIAN';
   const order = query.data;
 
-  const run = async (fn: () => Promise<WorkOrderDetail>): Promise<boolean> => {
+  /** Serialized: each call waits for the previous one and reads the latest cached version. */
+  const run: RunMutation = (fn) => {
+    const next = queue.current.then(() => execute(fn));
+    queue.current = next;
+    return next;
+  };
+  const execute = async (fn: (version: number) => Promise<WorkOrderDetail>): Promise<boolean> => {
+    const version =
+      queryClient.getQueryData<WorkOrderDetail>(['work-order', id])?.version ?? order?.version ?? 1;
     try {
-      await mutation.mutateAsync(fn);
+      await mutation.mutateAsync(() => fn(version));
       return true;
     } catch (err) {
       if (
@@ -122,8 +142,7 @@ export function WorkOrderPage() {
       } else {
         notifications.show({
           color: 'red',
-          message:
-            err instanceof ApiRequestError ? err.error.message : 'Unable to reach the server',
+          message: errorMessage(err),
         });
       }
       return false;
@@ -148,93 +167,96 @@ export function WorkOrderPage() {
       <Anchor component={Link} to="/work-orders" size="sm">
         Back to work orders
       </Anchor>
-      <Group>
-        <Title order={2}>{order.number}</Title>
-        <Badge>{statusLabel(order.status)}</Badge>
-      </Group>
+      <Stack key={reloadKey}>
+        <Group>
+          <Title order={2}>{order.number}</Title>
+          <Badge>{statusLabel(order.status)}</Badge>
+        </Group>
 
-      <Stack gap={2}>
-        <Text>
-          Customer:{' '}
-          <Anchor component={Link} to={`/customers/${order.customer.id}`}>
-            {order.customer.name}
-          </Anchor>
-        </Text>
-        <Text>Vehicle: {order.vehicle.label}</Text>
-        <Text>Advisor: {order.advisor.name}</Text>
-        {editingHeader ? (
-          <HeaderEditor order={order} run={run} onDone={() => setEditingHeader(false)} />
-        ) : (
-          <>
-            <Text>Mileage in: {order.mileageIn}</Text>
-            <Text>Complaint: {order.complaint}</Text>
-            <Text>
-              Promised: {order.promisedAt ? new Date(order.promisedAt).toLocaleString() : 'Not set'}
-            </Text>
-            {canEdit && (
-              <Group>
-                <Button size="xs" variant="default" onClick={() => setEditingHeader(true)}>
-                  Edit details
-                </Button>
-              </Group>
-            )}
-          </>
-        )}
-        {order.approvedTotalCents !== null && !isTech && (
-          <Text size="sm" c="dimmed">
-            Approved total: {formatCurrency(order.approvedTotalCents)}
+        <Stack gap={2}>
+          <Text>
+            Customer:{' '}
+            <Anchor component={Link} to={`/customers/${order.customer.id}`}>
+              {order.customer.name}
+            </Anchor>
           </Text>
-        )}
-      </Stack>
+          <Text>Vehicle: {order.vehicle.label}</Text>
+          <Text>Advisor: {order.advisor.name}</Text>
+          {editingHeader ? (
+            <HeaderEditor order={order} run={run} onDone={() => setEditingHeader(false)} />
+          ) : (
+            <>
+              <Text>Mileage in: {order.mileageIn}</Text>
+              <Text>Complaint: {order.complaint}</Text>
+              <Text>
+                Promised:{' '}
+                {order.promisedAt ? new Date(order.promisedAt).toLocaleString() : 'Not set'}
+              </Text>
+              {canEdit && (
+                <Group>
+                  <Button size="xs" variant="default" onClick={() => setEditingHeader(true)}>
+                    Edit details
+                  </Button>
+                </Group>
+              )}
+            </>
+          )}
+          {order.approvedTotalCents !== null && !isTech && (
+            <Text size="sm" c="dimmed">
+              Approved total: {formatCurrency(order.approvedTotalCents)}
+            </Text>
+          )}
+        </Stack>
 
-      {!isTech && <StatusActions order={order} run={run} />}
+        {!isTech && <StatusActions order={order} run={run} />}
 
-      {order.jobs.map((job) => (
-        <JobCard
-          key={job.id}
-          order={order}
-          job={job}
-          canEdit={canEdit}
-          showCost={!isTech}
-          run={run}
-        />
-      ))}
-
-      {canEdit &&
-        (newJob === null ? (
-          <Group>
-            <Button variant="light" onClick={() => setNewJob('')}>
-              Add job
-            </Button>
-          </Group>
-        ) : (
-          <Group align="flex-end">
-            <TextInput
-              label="Job title"
-              value={newJob}
-              onChange={(e) => setNewJob(e.currentTarget.value)}
-            />
-            <Button
-              onClick={() => {
-                const title = newJob.trim();
-                if (title === '') return;
-                void run(() =>
-                  api<WorkOrderDetail>('POST', `/work-orders/${order.id}/jobs`, {
-                    title,
-                    version: order.version,
-                  }),
-                ).then((ok) => ok && setNewJob(null));
-              }}
-            >
-              Save job
-            </Button>
-            <Button variant="default" onClick={() => setNewJob(null)}>
-              Cancel
-            </Button>
-          </Group>
+        {order.jobs.map((job) => (
+          <JobCard
+            key={job.id}
+            order={order}
+            job={job}
+            canEdit={canEdit}
+            showCost={!isTech}
+            run={run}
+          />
         ))}
 
-      <TotalsPanel totals={order.totals} />
+        {canEdit &&
+          (newJob === null ? (
+            <Group>
+              <Button variant="light" onClick={() => setNewJob('')}>
+                Add job
+              </Button>
+            </Group>
+          ) : (
+            <Group align="flex-end">
+              <TextInput
+                label="Job title"
+                value={newJob}
+                onChange={(e) => setNewJob(e.currentTarget.value)}
+              />
+              <Button
+                onClick={() => {
+                  const title = newJob.trim();
+                  if (title === '') return;
+                  void run((version) =>
+                    api<WorkOrderDetail>('POST', `/work-orders/${order.id}/jobs`, {
+                      title,
+                      version,
+                    }),
+                  ).then((ok) => ok && setNewJob(null));
+                }}
+              >
+                Save job
+              </Button>
+              <Button variant="default" onClick={() => setNewJob(null)}>
+                Cancel
+              </Button>
+            </Group>
+          ))}
+
+        <TotalsPanel totals={order.totals} />
+      </Stack>
 
       <Modal
         opened={stale}
@@ -248,8 +270,13 @@ export function WorkOrderPage() {
         </Text>
         <Button
           onClick={() => {
-            setStale(false);
-            void query.refetch();
+            // Close editors too: their fields hold pre-reload values and would overwrite.
+            void query.refetch().then(() => {
+              setEditingHeader(false);
+              setNewJob(null);
+              setReloadKey((k) => k + 1);
+              setStale(false);
+            });
           }}
         >
           Reload

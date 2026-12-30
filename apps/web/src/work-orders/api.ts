@@ -73,7 +73,8 @@ export function useWorkOrderMutation<TVars = void>(run: (vars: TVars) => Promise
 }
 
 /**
- * Runs one order mutation built from the page's current version. Resolves true on success;
+ * Runs one order mutation. Calls are serialized and `fn` receives the latest known version
+ * at the moment it runs, never one captured at render time. Resolves true on success;
  * on failure the page has already shown the stale-version modal or a notification.
  */
-export type RunMutation = (fn: () => Promise<WorkOrderDetail>) => Promise<boolean>;
+export type RunMutation = (fn: (version: number) => Promise<WorkOrderDetail>) => Promise<boolean>;

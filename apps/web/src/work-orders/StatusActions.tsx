@@ -18,9 +18,9 @@ export function StatusActions({ order, run }: { order: WorkOrderDetail; run: Run
   const forward = FORWARD[order.status];
   const canPrint = order.status !== 'INVOICED' && order.status !== 'CANCELLED';
   const transition = (to: WorkOrderStatus) =>
-    run(() =>
+    run((version) =>
       api<WorkOrderDetail>('POST', `/work-orders/${order.id}/transitions`, {
-        version: order.version,
+        version,
         to,
       }),
     );
@@ -36,9 +36,9 @@ export function StatusActions({ order, run }: { order: WorkOrderDetail; run: Run
             <Button
               size="xs"
               onClick={() =>
-                void run(() =>
+                void run((version) =>
                   api<WorkOrderDetail>('POST', `/work-orders/${order.id}/approve-changes`, {
-                    version: order.version,
+                    version,
                   }),
                 )
               }

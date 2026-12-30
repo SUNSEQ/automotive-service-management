@@ -13,7 +13,6 @@ import type { RunMutation } from './api';
 
 type Common = {
   orderId: string;
-  version: number;
   job: Job;
   canEdit: boolean;
   run: RunMutation;
@@ -119,7 +118,7 @@ function LaborForm({
   );
 }
 
-export function LaborTable({ orderId, version, job, canEdit, run }: Common) {
+export function LaborTable({ orderId, job, canEdit, run }: Common) {
   const [editing, setEditing] = useState<string | 'new' | null>(null);
   const base = (id?: string) => lineUrl(orderId, job.id, 'labor-lines', id);
   return (
@@ -141,7 +140,9 @@ export function LaborTable({ orderId, version, job, canEdit, run }: Common) {
               key={line.id}
               initial={line}
               onCancel={() => setEditing(null)}
-              onSubmit={(body) => run(() => api('PATCH', base(line.id), { ...body, version }))}
+              onSubmit={(body) =>
+                run((version) => api('PATCH', base(line.id), { ...body, version }))
+              }
             />
           ) : (
             <Table.Tr key={line.id}>
@@ -166,7 +167,7 @@ export function LaborTable({ orderId, version, job, canEdit, run }: Common) {
                       variant="subtle"
                       aria-label={`Delete ${line.description}`}
                       onClick={() =>
-                        void run(() => api('DELETE', `${base(line.id)}?version=${version}`))
+                        void run((version) => api('DELETE', `${base(line.id)}?version=${version}`))
                       }
                     >
                       ×
@@ -189,7 +190,7 @@ export function LaborTable({ orderId, version, job, canEdit, run }: Common) {
         {editing === 'new' && (
           <LaborForm
             onCancel={() => setEditing(null)}
-            onSubmit={(body) => run(() => api('POST', base(), { ...body, version }))}
+            onSubmit={(body) => run((version) => api('POST', base(), { ...body, version }))}
           />
         )}
       </Table.Tbody>
@@ -302,7 +303,7 @@ function PartForm({
 }
 
 export function PartTable({ showCost, ...props }: Common & { showCost: boolean }) {
-  const { orderId, version, job, canEdit, run } = props;
+  const { orderId, job, canEdit, run } = props;
   const [editing, setEditing] = useState<string | 'new' | null>(null);
   const base = (id?: string) => lineUrl(orderId, job.id, 'part-lines', id);
   const columns = 6 + (showCost ? 1 : 0) + (canEdit ? 1 : 0);
@@ -327,7 +328,9 @@ export function PartTable({ showCost, ...props }: Common & { showCost: boolean }
               key={line.id}
               initial={line}
               onCancel={() => setEditing(null)}
-              onSubmit={(body) => run(() => api('PATCH', base(line.id), { ...body, version }))}
+              onSubmit={(body) =>
+                run((version) => api('PATCH', base(line.id), { ...body, version }))
+              }
             />
           ) : (
             <Table.Tr key={line.id}>
@@ -358,7 +361,7 @@ export function PartTable({ showCost, ...props }: Common & { showCost: boolean }
                       variant="subtle"
                       aria-label={`Delete ${line.description}`}
                       onClick={() =>
-                        void run(() => api('DELETE', `${base(line.id)}?version=${version}`))
+                        void run((version) => api('DELETE', `${base(line.id)}?version=${version}`))
                       }
                     >
                       ×
@@ -381,7 +384,7 @@ export function PartTable({ showCost, ...props }: Common & { showCost: boolean }
         {editing === 'new' && (
           <PartForm
             onCancel={() => setEditing(null)}
-            onSubmit={(body) => run(() => api('POST', base(), { ...body, version }))}
+            onSubmit={(body) => run((version) => api('POST', base(), { ...body, version }))}
           />
         )}
       </Table.Tbody>

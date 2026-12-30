@@ -205,4 +205,87 @@ describe('WorkOrderPage', () => {
     expect(await screen.findByRole('columnheader', { name: 'Cost' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add job' })).toBeTruthy();
   });
+
+  test('two quick mutations each send the latest version, with no stale modal', async () => {
+    let serverVersion = 3;
+    const sent: number[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      if (method === 'GET') {
+        const body = url.startsWith('/api/technicians') ? [] : detail({ version: serverVersion });
+        return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+      }
+      const v = init?.body
+        ? (JSON.parse(init.body as string).version as number)
+        : Number(new URL(url, 'http://x').searchParams.get('version'));
+      sent.push(v);
+      if (v !== serverVersion) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ code: 'STALE_VERSION', message: 'stale' }), {
+            status: 409,
+          }),
+        );
+      }
+      serverVersion += 1;
+      return new Promise((resolve) =>
+        setTimeout(
+          () =>
+            resolve(
+              new Response(JSON.stringify(detail({ version: serverVersion })), { status: 200 }),
+            ),
+          30,
+        ),
+      );
+    });
+    setup();
+    const cause = await screen.findByLabelText('Cause');
+    fireEvent.change(cause, { target: { value: 'Worn' } });
+    fireEvent.blur(cause);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Pads' }));
+    await waitFor(() => expect(sent).toEqual([3, 4]));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  test('Reload closes open editors and the dialog only after the refetch', async () => {
+    mockFetch(
+      () =>
+        new Response(JSON.stringify({ code: 'STALE_VERSION', message: 'stale' }), { status: 409 }),
+    );
+    setup();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit details' }));
+    expect(screen.getByRole('button', { name: 'Save details' })).toBeTruthy();
+    await addLabor('1', '10');
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Reload' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByRole('button', { name: 'Save details' })).toBeNull();
+    expect(screen.queryByLabelText('Labor description')).toBeNull();
+  });
+
+  test('deleting a job asks for confirmation first', async () => {
+    mockFetch(() => new Response(JSON.stringify(detail()), { status: 200 }));
+    setup();
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete job Brakes' }));
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm delete job' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true));
+  });
+
+  test('a 400 notification shows the first field error', async () => {
+    mockFetch(
+      () =>
+        new Response(
+          JSON.stringify({
+            code: 'VALIDATION_FAILED',
+            message: 'Request validation failed',
+            fieldErrors: { hours: ['Hours can have at most 2 decimals'] },
+          }),
+          { status: 400 },
+        ),
+    );
+    setup();
+    await addLabor('1', '10');
+    expect(await screen.findByText(/Hours can have at most 2 decimals/)).toBeTruthy();
+  });
 });
