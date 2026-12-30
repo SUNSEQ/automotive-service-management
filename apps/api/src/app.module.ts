@@ -13,6 +13,7 @@ import { LocationsModule } from './locations/locations.module';
 import { UsersModule } from './users/users.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { VehiclesModule } from './vehicles/vehicles.module';
+import { WorkOrdersModule } from './work-orders/work-orders.module';
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { VehiclesModule } from './vehicles/vehicles.module';
     UsersModule,
     CustomersModule,
     VehiclesModule,
+    WorkOrdersModule,
   ],
   controllers: [HealthController],
 })

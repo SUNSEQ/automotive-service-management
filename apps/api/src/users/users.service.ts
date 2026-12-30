@@ -4,7 +4,9 @@ import type { User as UserRow, UserLocation } from '@prisma/client';
 import type {
   Page,
   PageQuery,
+  Role,
   SessionUser,
+  TechnicianOption,
   User,
   UserCreateInput,
   UserUpdateInput,
@@ -96,6 +98,36 @@ export class UsersService {
     const row = await this.prisma.user.findUnique({ where: { id }, include: withLocations });
     if (!row) throw notFound();
     return toDto(row);
+  }
+
+  async findAssignable(id: string): Promise<{
+    id: string;
+    name: string;
+    role: Role;
+    active: boolean;
+    locationIds: string[];
+  } | null> {
+    const row = await this.prisma.user.findUnique({ where: { id }, include: withLocations });
+    if (!row) return null;
+    return {
+      id: row.id,
+      name: row.name,
+      role: row.role,
+      active: row.active,
+      locationIds: row.locations.map((l) => l.locationId),
+    };
+  }
+
+  async listTechnicians(locationId: string): Promise<TechnicianOption[]> {
+    return this.prisma.user.findMany({
+      where: {
+        role: 'TECHNICIAN',
+        active: true,
+        locations: { some: { locationId } },
+      },
+      select: { id: true, name: true },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    });
   }
 
   async create(actor: SessionUser, input: UserCreateInput): Promise<UserDto> {

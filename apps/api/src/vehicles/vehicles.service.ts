@@ -70,6 +70,35 @@ export class VehiclesService {
     return toDto(row);
   }
 
+  async findOwner(id: string): Promise<{ customerId: string } | null> {
+    return this.prisma.vehicle.findUnique({ where: { id }, select: { customerId: true } });
+  }
+
+  /** Raises lastMileage to `mileage` if higher; audits only when the value changes. */
+  async recordMileage(
+    tx: Prisma.TransactionClient,
+    actor: SessionUser,
+    vehicleId: string,
+    mileage: number,
+  ): Promise<void> {
+    const before = await tx.vehicle.findUnique({
+      where: { id: vehicleId },
+      select: { lastMileage: true },
+    });
+    if (!before) throw notFound();
+    const next = Math.max(before.lastMileage ?? 0, mileage);
+    if (next === before.lastMileage) return;
+    await tx.vehicle.update({ where: { id: vehicleId }, data: { lastMileage: next } });
+    await this.audit.record(tx, {
+      userId: actor.id,
+      entityType: AUDIT_ENTITY,
+      entityId: vehicleId,
+      action: 'UPDATE',
+      before: { lastMileage: before.lastMileage },
+      after: { lastMileage: next },
+    });
+  }
+
   async create(actor: SessionUser, input: VehicleInput): Promise<Vehicle> {
     try {
       return await this.prisma.$transaction(async (tx) => {

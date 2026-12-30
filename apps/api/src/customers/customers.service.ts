@@ -118,6 +118,10 @@ export class CustomersService {
     return { ...toDto(row), vehicles: row.vehicles.map(toVehicleDto) };
   }
 
+  async exists(id: string): Promise<boolean> {
+    return (await this.prisma.customer.count({ where: { id } })) > 0;
+  }
+
   create(actor: SessionUser, input: CustomerInput): Promise<Customer> {
     return this.prisma.$transaction(async (tx) => {
       const created = await tx.customer.create({ data: fields(input) });

@@ -111,6 +111,34 @@ export class LocationsService {
     }
   }
 
+  /** Snapshot used by work orders; no scope applied (the caller asserts scope). */
+  async findForWorkOrder(id: string): Promise<{
+    id: string;
+    code: string;
+    name: string;
+    address: string;
+    phone: string;
+    active: boolean;
+    taxRateBps: number;
+    laborRateCents: number;
+    laborTaxable: boolean;
+  } | null> {
+    return this.prisma.location.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        address: true,
+        phone: true,
+        active: true,
+        taxRateBps: true,
+        laborRateCents: true,
+        laborTaxable: true,
+      },
+    });
+  }
+
   /** True when every id refers to an existing location; malformed ids yield false. */
   async exists(ids: string[]): Promise<boolean> {
     if (!ids.every(isUuid)) return false;
