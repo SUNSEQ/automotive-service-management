@@ -15,6 +15,7 @@ import { AppError, notFound } from '../common/app-errors';
 import { LocationsService } from '../locations/locations.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { UsersService } from '../users/users.service';
+import { laborAmountCents, MAX_LINE_CENTS, MAX_ORDER_CENTS, partAmountCents } from './rules/money';
 import { WorkOrdersService } from './work-orders.service';
 
 type Tx = Prisma.TransactionClient;
@@ -68,7 +69,16 @@ export class LinesService {
       const order = await this.orders.lockForUpdate(tx, orderId, version, actor);
       this.orders.assertEditable(order);
       await change(tx, order);
-      return this.orders.loadDetail(tx, orderId, actor);
+      const detail = await this.orders.loadDetail(tx, orderId, actor);
+      if (detail.totals.totalCents > MAX_ORDER_CENTS) {
+        throw new AppError(
+          400,
+          'VALIDATION_FAILED',
+          `The order total would exceed the maximum of ${MAX_ORDER_CENTS / 100} dollars`,
+          { total: ['Order total is too large'] },
+        );
+      }
+      return detail;
     });
   }
 
@@ -90,9 +100,28 @@ export class LinesService {
     return job;
   }
 
+  private assertLineAmount(amountCents: number, fields: Record<string, string[]>): void {
+    if (amountCents > MAX_LINE_CENTS) {
+      throw new AppError(400, 'VALIDATION_FAILED', 'Request validation failed', fields);
+    }
+  }
+
+  private assertLaborAmount(hours: number, rateCents: number): void {
+    const msg = ['Line amount may not exceed $1,000,000'];
+    this.assertLineAmount(laborAmountCents(hours, rateCents), { hours: msg, rateCents: msg });
+  }
+
+  private assertPartAmount(quantity: number, unitPriceCents: number): void {
+    const msg = ['Line amount may not exceed $1,000,000'];
+    this.assertLineAmount(partAmountCents(quantity, unitPriceCents), {
+      quantity: msg,
+      unitPriceCents: msg,
+    });
+  }
+
   /** The technician must be an active TECHNICIAN assigned to the order's location. */
-  private async assertTechnician(technicianId: string, locationId: string): Promise<void> {
-    const user = await this.users.findAssignable(technicianId);
+  private async assertTechnician(tx: Tx, technicianId: string, locationId: string): Promise<void> {
+    const user = await this.users.findAssignable(technicianId, tx);
     const ok =
       user !== null &&
       user.active &&
@@ -109,7 +138,7 @@ export class LinesService {
 
   createJob(actor: SessionUser, orderId: string, input: JobCreateInput): Promise<WorkOrderDetail> {
     return this.mutate(actor, orderId, input.version, async (tx, order) => {
-      if (input.technicianId) await this.assertTechnician(input.technicianId, order.locationId);
+      if (input.technicianId) await this.assertTechnician(tx, input.technicianId, order.locationId);
       const max = await tx.workOrderJob.aggregate({
         where: { workOrderId: orderId },
         _max: { sortOrder: true },
@@ -144,7 +173,7 @@ export class LinesService {
   ): Promise<WorkOrderDetail> {
     return this.mutate(actor, orderId, input.version, async (tx, order) => {
       const before = await this.findJob(tx, orderId, jobId);
-      if (input.technicianId) await this.assertTechnician(input.technicianId, order.locationId);
+      if (input.technicianId) await this.assertTechnician(tx, input.technicianId, order.locationId);
       const data: Prisma.WorkOrderJobUncheckedUpdateInput = {};
       if (input.title !== undefined) data.title = input.title;
       if (input.technicianId !== undefined) data.technicianId = input.technicianId;
@@ -186,15 +215,17 @@ export class LinesService {
   ): Promise<WorkOrderDetail> {
     return this.mutate(actor, orderId, input.version, async (tx, order) => {
       await this.findJob(tx, orderId, jobId);
-      const location = await this.locations.findForWorkOrder(order.locationId);
+      const location = await this.locations.findForWorkOrder(order.locationId, tx);
       if (!location) throw notFound();
+      const rateCents = input.rateCents ?? location.laborRateCents;
+      this.assertLaborAmount(input.hours, rateCents);
       const max = await tx.laborLine.aggregate({ where: { jobId }, _max: { sortOrder: true } });
       const created = await tx.laborLine.create({
         data: {
           jobId,
           description: input.description,
           hours: input.hours,
-          rateCents: input.rateCents ?? location.laborRateCents,
+          rateCents,
           taxable: input.taxable ?? location.laborTaxable,
           sortOrder: (max._max.sortOrder ?? 0) + 1,
         },
@@ -222,6 +253,10 @@ export class LinesService {
       await this.findJob(tx, orderId, jobId);
       const before = await tx.laborLine.findFirst({ where: { id: lineId, jobId } });
       if (!before) throw notFound();
+      this.assertLaborAmount(
+        input.hours ?? Number(before.hours),
+        input.rateCents ?? before.rateCents,
+      );
       const data: Prisma.LaborLineUncheckedUpdateInput = {};
       if (input.description !== undefined) data.description = input.description;
       if (input.hours !== undefined) data.hours = input.hours;
@@ -266,6 +301,7 @@ export class LinesService {
   ): Promise<WorkOrderDetail> {
     return this.mutate(actor, orderId, input.version, async (tx) => {
       await this.findJob(tx, orderId, jobId);
+      this.assertPartAmount(input.quantity, input.unitPriceCents);
       const max = await tx.partLine.aggregate({ where: { jobId }, _max: { sortOrder: true } });
       const created = await tx.partLine.create({
         data: {
@@ -302,6 +338,10 @@ export class LinesService {
       await this.findJob(tx, orderId, jobId);
       const before = await tx.partLine.findFirst({ where: { id: lineId, jobId } });
       if (!before) throw notFound();
+      this.assertPartAmount(
+        input.quantity ?? Number(before.quantity),
+        input.unitPriceCents ?? before.unitPriceCents,
+      );
       const data: Prisma.PartLineUncheckedUpdateInput = {};
       // null clears the part number; undefined (absent or blank) leaves it alone.
       if (input.partNumber !== undefined) data.partNumber = input.partNumber;

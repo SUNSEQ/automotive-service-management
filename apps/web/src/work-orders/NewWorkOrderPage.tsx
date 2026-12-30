@@ -87,7 +87,7 @@ export function NewWorkOrderPage() {
             withAsterisk
             data={(customer?.vehicles ?? []).map((v) => ({
               value: v.id,
-              label: `${v.year} ${v.make} ${v.model}`,
+              label: `${v.year} ${v.make} ${v.model}${v.licensePlate ? ` \u00b7 ${v.licensePlate}` : ''}`,
             }))}
             {...form.getInputProps('vehicleId')}
           />

@@ -261,4 +261,103 @@ describe('jobs and lines', () => {
     expect(res.status).toBe(400);
     expect(res.body.fieldErrors.hours).toBeDefined();
   });
+  test('labor line without taxable keeps the location laborTaxable=false (tax unchanged)', async () => {
+    const f = await makeFixture(t);
+    const { orderId, jobId, version } = await orderWithJob(f);
+    const p = await f.http.advisor.post(line(orderId, jobId, 'part-lines')).send({
+      version,
+      description: 'Pad',
+      quantity: 1,
+      unitCostCents: 1000,
+      unitPriceCents: 10000,
+    });
+    expect(p.status).toBe(201);
+    const taxBefore = p.body.totals.taxCents as number;
+    expect(taxBefore).toBeGreaterThan(0);
+    const l = await f.http.advisor
+      .post(line(orderId, jobId, 'labor-lines'))
+      .send({ version: p.body.version, description: 'Replace pads', hours: 2 });
+    expect(l.status).toBe(201);
+    expect(l.body.jobs[0].laborLines[0].taxable).toBe(false);
+    expect(l.body.totals.taxCents).toBe(taxBefore);
+  });
+
+  describe('amount caps (M3)', () => {
+    test('a labor line over $1,000,000 is a 400 on create and update', async () => {
+      const f = await makeFixture(t);
+      const { orderId, jobId, version } = await orderWithJob(f);
+      const url = line(orderId, jobId, 'labor-lines');
+      const big = await f.http.advisor
+        .post(url)
+        .send({ version, description: 'x', hours: 999.99, rateCents: 10_000_000 });
+      expect(big.status).toBe(400);
+      expect(big.body.code).toBe('VALIDATION_FAILED');
+      expect(big.body.fieldErrors.hours ?? big.body.fieldErrors.rateCents).toBeDefined();
+      const ok = await f.http.advisor
+        .post(url)
+        .send({ version, description: 'x', hours: 1, rateCents: 10_000 });
+      expect(ok.status).toBe(201);
+      const upd = await f.http.advisor
+        .patch(`${url}/${ok.body.jobs[0].laborLines[0].id}`)
+        .send({ version: ok.body.version, hours: 999.99, rateCents: 10_000_000 });
+      expect(upd.status).toBe(400);
+      expect(upd.body.code).toBe('VALIDATION_FAILED');
+    });
+
+    test('a part line over $1,000,000 is a 400 on create and update', async () => {
+      const f = await makeFixture(t);
+      const { orderId, jobId, version } = await orderWithJob(f);
+      const url = line(orderId, jobId, 'part-lines');
+      const part = { description: 'x', unitCostCents: 0 };
+      const big = await f.http.advisor
+        .post(url)
+        .send({ version, ...part, quantity: 99999.999, unitPriceCents: 10_000_000 });
+      expect(big.status).toBe(400);
+      expect(big.body.code).toBe('VALIDATION_FAILED');
+      expect(big.body.fieldErrors.quantity ?? big.body.fieldErrors.unitPriceCents).toBeDefined();
+      const ok = await f.http.advisor
+        .post(url)
+        .send({ version, ...part, quantity: 1, unitPriceCents: 100 });
+      const upd = await f.http.advisor
+        .patch(`${url}/${ok.body.jobs[0].partLines[0].id}`)
+        .send({ version: ok.body.version, quantity: 99999.999, unitPriceCents: 10_000_000 });
+      expect(upd.status).toBe(400);
+      expect(upd.body.code).toBe('VALIDATION_FAILED');
+    });
+
+    test('lines that would push the order total past 2,000,000,000 cents are refused', async () => {
+      const f = await makeFixture(t);
+      const { orderId, jobId, version: v0 } = await orderWithJob(f);
+      const url = line(orderId, jobId, 'part-lines');
+      let version = v0;
+      // 19 x $1,000,000 = 1.9e9 cents (+8.25% tax = 2.057e9 would exceed), so use untaxed lines.
+      for (let i = 0; i < 20; i++) {
+        const r = await f.http.advisor.post(url).send({
+          version,
+          description: `p${i}`,
+          quantity: 10,
+          unitCostCents: 0,
+          unitPriceCents: 10_000_000,
+          taxable: false,
+        });
+        expect(r.status).toBe(201);
+        version = r.body.version;
+      }
+      const over = await f.http.advisor.post(url).send({
+        version,
+        description: 'over',
+        quantity: 1,
+        unitCostCents: 0,
+        unitPriceCents: 1,
+        taxable: false,
+      });
+      expect(over.status).toBe(400);
+      expect(over.body.code).toBe('VALIDATION_FAILED');
+      expect(over.body.message).toMatch(/total/i);
+      const approve = await f.http.advisor
+        .post(`/api/work-orders/${orderId}/transitions`)
+        .send({ version, to: 'APPROVED' });
+      expect(approve.status).toBe(200);
+    });
+  });
 });

@@ -30,7 +30,10 @@ export async function api<T>(method: HttpMethod, path: string, body?: unknown): 
 
   let error: ApiError;
   try {
-    error = (await res.json()) as ApiError;
+    const parsed: unknown = await res.json();
+    // A null or non-object body (e.g. "null") is not an ApiError.
+    if (typeof parsed !== 'object' || parsed === null) throw new Error('not an error body');
+    error = parsed as ApiError;
   } catch {
     error = { code: 'INTERNAL_ERROR', message: res.statusText || 'Request failed' };
   }

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, test, vi } from 'vitest';
 import { TestProviders } from '../test-utils';
@@ -32,6 +32,16 @@ describe('AppLayout nav', () => {
     renderLayout();
     expect(screen.getByRole('link', { name: 'My jobs' })).toHaveAttribute('href', '/work-orders');
     expect(screen.queryByRole('link', { name: 'Work orders' })).not.toBeInTheDocument();
+  });
+
+  test('technician has no Customers link; advisor does', () => {
+    role = 'TECHNICIAN';
+    renderLayout();
+    expect(screen.queryByRole('link', { name: 'Customers' })).not.toBeInTheDocument();
+    cleanup();
+    role = 'ADVISOR';
+    renderLayout();
+    expect(screen.getByRole('link', { name: 'Customers' })).toHaveAttribute('href', '/customers');
   });
 
   test('advisor sees Work orders', () => {

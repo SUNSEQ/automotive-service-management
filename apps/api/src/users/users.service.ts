@@ -100,14 +100,17 @@ export class UsersService {
     return toDto(row);
   }
 
-  async findAssignable(id: string): Promise<{
+  async findAssignable(
+    id: string,
+    db: Prisma.TransactionClient | PrismaService = this.prisma,
+  ): Promise<{
     id: string;
     name: string;
     role: Role;
     active: boolean;
     locationIds: string[];
   } | null> {
-    const row = await this.prisma.user.findUnique({ where: { id }, include: withLocations });
+    const row = await db.user.findUnique({ where: { id }, include: withLocations });
     if (!row) return null;
     return {
       id: row.id,

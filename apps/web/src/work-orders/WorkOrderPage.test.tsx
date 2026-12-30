@@ -1,6 +1,6 @@
 import type { WorkOrderDetail } from '@asm/shared';
-import { Notifications } from '@mantine/notifications';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { notifications, Notifications } from '@mantine/notifications';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { TestProviders } from '../test-utils';
@@ -113,9 +113,62 @@ describe('WorkOrderPage', () => {
       description: 'Brake job',
       hours: 1.5,
       rateCents: 9500,
-      taxable: true,
       version: 3,
     });
+  });
+
+  test('an untouched taxable box is omitted so the location default applies; a touched one is sent', async () => {
+    mockFetch(() => new Response(JSON.stringify(detail()), { status: 200 }));
+    setup();
+    await addLabor('1', '10');
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    expect(JSON.parse(calls.find((c) => c.method === 'POST')!.body!)).not.toHaveProperty('taxable');
+
+    calls = [];
+    fireEvent.click(await screen.findByRole('button', { name: 'Add labor' }));
+    fireEvent.change(screen.getByLabelText('Labor description'), { target: { value: 'Again' } });
+    fireEvent.change(screen.getByLabelText('Hours'), { target: { value: '1' } });
+    fireEvent.click(screen.getByLabelText('Labor taxable'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save labor line' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    expect(JSON.parse(calls.find((c) => c.method === 'POST')!.body!).taxable).toBe(true);
+  });
+
+  test('clearing the part number on an existing line sends null', async () => {
+    mockFetch(() => new Response(JSON.stringify(detail()), { status: 200 }));
+    setup();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Pads' }));
+    fireEvent.change(screen.getByLabelText('Part number'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save part line' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true));
+    expect(JSON.parse(calls.find((c) => c.method === 'PATCH')!.body!).partNumber).toBeNull();
+  });
+
+  test('a mutation that fails unexpectedly does not stop later mutations', async () => {
+    mockFetch(() => new Response('null', { status: 500 }));
+    vi.spyOn(notifications, 'show').mockImplementationOnce(() => {
+      throw new Error('boom');
+    });
+    setup();
+    await addLabor('1', '10');
+    await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1));
+    // The form stays open after a failure; saving again must still reach the server.
+    fireEvent.click(screen.getByRole('button', { name: 'Save labor line' }));
+    await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(2));
+  });
+
+  test('advisor sees the customer as a link, technician as plain text', async () => {
+    mockFetch(() => new Response('{}', { status: 200 }));
+    setup();
+    expect(await screen.findByRole('link', { name: 'Ada Lovelace' })).toHaveAttribute(
+      'href',
+      '/customers/c1',
+    );
+    cleanup();
+    role = 'TECHNICIAN';
+    setup();
+    expect(await screen.findByText(/Customer: Ada Lovelace/)).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Ada Lovelace' })).toBeNull();
   });
 
   test.each([

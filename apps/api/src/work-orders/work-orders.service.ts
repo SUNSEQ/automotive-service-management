@@ -173,7 +173,8 @@ export class WorkOrdersService {
         : await this.assertAdvisor(input.advisorId, input.locationId);
 
     const id = await this.prisma.$transaction(async (tx) => {
-      // Last, so the counter row lock is held as briefly as possible.
+      // allocateNumber takes the counter row lock and holds it until commit, so keep the
+      // rest of this transaction short.
       const seq = await allocateNumber(tx, location.id, 'WORK_ORDER');
       const created = await tx.workOrder.create({
         data: {
@@ -216,7 +217,7 @@ export class WorkOrdersService {
       }
       // Like create, only ADMIN/MANAGER may choose the advisor.
       if (input.advisorId !== undefined && actor.role !== 'ADVISOR') {
-        data.advisorId = await this.assertAdvisor(input.advisorId, before.locationId);
+        data.advisorId = await this.assertAdvisor(input.advisorId, before.locationId, tx);
       }
       const after = await tx.workOrder.update({ where: { id }, data });
       const beforeView = auditView(before);
@@ -315,8 +316,12 @@ export class WorkOrdersService {
   }
 
   /** An advisor must be an active non-technician user who works at the order's location. */
-  private async assertAdvisor(userId: string, locationId: string): Promise<string> {
-    const user = await this.users.findAssignable(userId);
+  private async assertAdvisor(
+    userId: string,
+    locationId: string,
+    db?: Prisma.TransactionClient,
+  ): Promise<string> {
+    const user = await this.users.findAssignable(userId, db);
     const ok =
       user !== null &&
       user.active &&

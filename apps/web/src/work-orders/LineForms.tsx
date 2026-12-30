@@ -62,7 +62,8 @@ function LaborForm({
   const [description, setDescription] = useState(initial?.description ?? '');
   const [hours, setHours] = useState(initial ? String(initial.hours) : '');
   const [rate, setRate] = useState(initial ? centsToDollarString(initial.rateCents) : '');
-  const [taxable, setTaxable] = useState(initial?.taxable ?? true);
+  // Undefined on a new line until the user touches the box: the API then uses the location default.
+  const [taxable, setTaxable] = useState<boolean | undefined>(initial?.taxable);
   const [error, setError] = useState<string | null>(null);
 
   const save = async () => {
@@ -72,7 +73,12 @@ function LaborForm({
     if (h === null) return setError('Hours must be a positive number with at most 2 decimals');
     if (rateCents === null) return setError('Rate must be a dollar amount');
     setError(null);
-    const ok = await onSubmit({ description: description.trim(), hours: h, rateCents, taxable });
+    const ok = await onSubmit({
+      description: description.trim(),
+      hours: h,
+      rateCents,
+      ...(taxable === undefined ? {} : { taxable }),
+    });
     if (ok) onCancel();
   };
 
@@ -106,7 +112,9 @@ function LaborForm({
       <Table.Td>
         <Checkbox
           aria-label="Labor taxable"
-          checked={taxable}
+          title={taxable === undefined ? 'Location default' : undefined}
+          checked={taxable ?? false}
+          indeterminate={taxable === undefined}
           onChange={(e) => setTaxable(e.currentTarget.checked)}
         />
       </Table.Td>
@@ -205,13 +213,18 @@ export function LaborTable({ orderId, job, canEdit, run }: Common) {
   );
 }
 
+/** partNumber: null clears it (edit only); undefined leaves it out. */
+type PartBody = Omit<PartLineCreateInput, 'version' | 'partNumber'> & {
+  partNumber?: string | null;
+};
+
 function PartForm({
   initial,
   onSubmit,
   onCancel,
 }: {
   initial?: PartLine;
-  onSubmit(body: Omit<PartLineCreateInput, 'version'>): Promise<boolean>;
+  onSubmit(body: PartBody): Promise<boolean>;
   onCancel(): void;
 }) {
   const [partNumber, setPartNumber] = useState(initial?.partNumber ?? '');
@@ -234,7 +247,7 @@ function PartForm({
     if (unitPriceCents === null) return setError('Price must be a dollar amount');
     setError(null);
     const ok = await onSubmit({
-      partNumber: partNumber.trim() === '' ? undefined : partNumber.trim(),
+      partNumber: partNumber.trim() === '' ? (initial ? null : undefined) : partNumber.trim(),
       description: description.trim(),
       quantity: q,
       unitCostCents,

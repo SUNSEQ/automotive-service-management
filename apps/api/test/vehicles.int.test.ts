@@ -141,12 +141,12 @@ describe('vehicles', () => {
     expect(upd.body.fieldErrors.customerId).toBeDefined();
   });
 
-  test('technician can read but not write', async () => {
+  test('technician can neither read nor write (R14)', async () => {
     const c = await customer();
     const { http: adv } = await advisor();
     const v = await adv.post('/api/vehicles').send(veh(c.id));
     const tech = await t.loginAs(await t.createUser({ role: 'TECHNICIAN' }));
-    expect((await tech.get(`/api/vehicles/${v.body.id}`)).status).toBe(200);
+    expect((await tech.get(`/api/vehicles/${v.body.id}`)).status).toBe(403);
     expect((await tech.post('/api/vehicles').send(veh(c.id))).status).toBe(403);
     expect((await tech.put(`/api/vehicles/${v.body.id}`).send(veh(c.id))).status).toBe(403);
   });

@@ -34,7 +34,9 @@ function mockFetch(post: () => Response) {
           id: customerId,
           firstName: 'Ada',
           lastName: 'Lovelace',
-          vehicles: [{ id: vehicleId, year: 2003, make: 'Honda', model: 'Accord' }],
+          vehicles: [
+            { id: vehicleId, year: 2003, make: 'Honda', model: 'Accord', licensePlate: 'ABC123' },
+          ],
         }),
         { status: 200 },
       ),
@@ -68,6 +70,12 @@ const submit = () => fireEvent.click(screen.getByRole('button', { name: /create 
 afterEach(() => vi.restoreAllMocks());
 
 describe('NewWorkOrderPage', () => {
+  test('vehicle option shows the license plate', async () => {
+    mockFetch(() => new Response('{}', { status: 201 }));
+    setup();
+    expect(await screen.findByDisplayValue('2003 Honda Accord \u00b7 ABC123')).toBeTruthy();
+  });
+
   test('whitespace-only complaint shows a field error and does not POST', async () => {
     const calls = mockFetch(() => new Response('{}', { status: 201 }));
     setup();

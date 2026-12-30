@@ -9,6 +9,7 @@ import { VehiclesService } from './vehicles.service';
 
 const idPipe = new ParseUuidPipe();
 
+@Roles('ADMIN', 'MANAGER', 'ADVISOR')
 @Controller('vehicles')
 export class VehiclesController {
   constructor(private readonly vehicles: VehiclesService) {}
@@ -18,7 +19,6 @@ export class VehiclesController {
     return this.vehicles.get(id);
   }
 
-  @Roles('ADMIN', 'MANAGER', 'ADVISOR')
   @Post()
   create(
     @CurrentUser() user: SessionUser,
@@ -27,7 +27,6 @@ export class VehiclesController {
     return this.vehicles.create(user, body);
   }
 
-  @Roles('ADMIN', 'MANAGER', 'ADVISOR')
   @Put(':id')
   update(
     @CurrentUser() user: SessionUser,

@@ -10,6 +10,7 @@ import type { CustomerDetail, CustomerListItem } from './customers.service';
 
 const idPipe = new ParseUuidPipe();
 
+@Roles('ADMIN', 'MANAGER', 'ADVISOR')
 @Controller('customers')
 export class CustomersController {
   constructor(private readonly customers: CustomersService) {}
@@ -26,7 +27,6 @@ export class CustomersController {
     return this.customers.get(id);
   }
 
-  @Roles('ADMIN', 'MANAGER', 'ADVISOR')
   @Post()
   create(
     @CurrentUser() user: SessionUser,
@@ -35,7 +35,6 @@ export class CustomersController {
     return this.customers.create(user, body);
   }
 
-  @Roles('ADMIN', 'MANAGER', 'ADVISOR')
   @Put(':id')
   update(
     @CurrentUser() user: SessionUser,

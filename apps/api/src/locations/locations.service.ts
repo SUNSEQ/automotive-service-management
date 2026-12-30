@@ -112,7 +112,10 @@ export class LocationsService {
   }
 
   /** Snapshot used by work orders; no scope applied (the caller asserts scope). */
-  async findForWorkOrder(id: string): Promise<{
+  async findForWorkOrder(
+    id: string,
+    db: Prisma.TransactionClient | PrismaService = this.prisma,
+  ): Promise<{
     id: string;
     code: string;
     name: string;
@@ -123,7 +126,7 @@ export class LocationsService {
     laborRateCents: number;
     laborTaxable: boolean;
   } | null> {
-    return this.prisma.location.findUnique({
+    return db.location.findUnique({
       where: { id },
       select: {
         id: true,

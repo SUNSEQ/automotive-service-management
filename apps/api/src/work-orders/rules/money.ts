@@ -1,5 +1,9 @@
 import type { WorkOrderTotals } from '@asm/shared';
 
+/** A single line may not exceed $1,000,000; an order total may not exceed 2,000,000,000 cents (INT4 safe). */
+export const MAX_LINE_CENTS = 100_000_000;
+export const MAX_ORDER_CENTS = 2_000_000_000;
+
 /** Hours have at most 2 decimals; work in hundredths so floats never accumulate. Half-up. */
 export function laborAmountCents(hours: number, rateCents: number): number {
   const hundredths = Math.round(hours * 100);

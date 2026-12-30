@@ -174,12 +174,12 @@ describe('customers', () => {
     expect(names(p2)).toEqual(['Z Zed']);
   });
 
-  test('technician can read but not write', async () => {
+  test('technician can neither read nor write (R14)', async () => {
     const c = await seed();
     const tech = await t.createUser({ role: 'TECHNICIAN' });
     const http = await t.loginAs(tech);
-    expect((await http.get('/api/customers')).status).toBe(200);
-    expect((await http.get(`/api/customers/${c.id}`)).status).toBe(200);
+    expect((await http.get('/api/customers')).status).toBe(403);
+    expect((await http.get(`/api/customers/${c.id}`)).status).toBe(403);
     expect((await http.post('/api/customers').send(cust())).status).toBe(403);
     expect((await http.put(`/api/customers/${c.id}`).send(cust())).status).toBe(403);
   });

@@ -18,7 +18,9 @@ export function AppLayout() {
             <Text fw={700}>Service Manager</Text>
             {!mustChange && (
               <>
-                <NavLink component={Link} to="/customers" label="Customers" w="auto" />
+                {user?.role !== 'TECHNICIAN' && (
+                  <NavLink component={Link} to="/customers" label="Customers" w="auto" />
+                )}
                 <NavLink
                   component={Link}
                   to="/work-orders"

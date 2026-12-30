@@ -122,7 +122,8 @@ export function WorkOrderPage() {
 
   /** Serialized: each call waits for the previous one and reads the latest cached version. */
   const run: RunMutation = (fn) => {
-    const next = queue.current.then(() => execute(fn));
+    // An unexpected rejection must neither break the chain nor surface as unhandled.
+    const next = queue.current.then(() => execute(fn)).catch(() => false);
     queue.current = next;
     return next;
   };
@@ -176,9 +177,13 @@ export function WorkOrderPage() {
         <Stack gap={2}>
           <Text>
             Customer:{' '}
-            <Anchor component={Link} to={`/customers/${order.customer.id}`}>
-              {order.customer.name}
-            </Anchor>
+            {isTech ? (
+              order.customer.name
+            ) : (
+              <Anchor component={Link} to={`/customers/${order.customer.id}`}>
+                {order.customer.name}
+              </Anchor>
+            )}
           </Text>
           <Text>Vehicle: {order.vehicle.label}</Text>
           <Text>Advisor: {order.advisor.name}</Text>
