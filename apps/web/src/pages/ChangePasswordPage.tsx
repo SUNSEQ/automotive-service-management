@@ -21,7 +21,7 @@ export function ChangePasswordPage() {
     try {
       await api<void>('POST', '/auth/change-password', values);
       await refresh();
-      navigate('/customers', { replace: true });
+      navigate('/', { replace: true });
     } catch (err) {
       if (err instanceof ApiRequestError) {
         form.setErrors(fieldErrorsFrom(err));

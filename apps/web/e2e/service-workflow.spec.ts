@@ -26,7 +26,9 @@ test('service workflow: estimate, approve, re-approve, complete, print', async (
 
   await page.getByRole('link', { name: 'New work order' }).click();
   await expect(page.getByRole('heading', { name: 'New work order' })).toBeVisible();
-  await expect(page.getByRole('textbox', { name: 'Vehicle' })).toHaveValue('2015 Toyota Camry');
+  await expect(page.getByRole('textbox', { name: 'Vehicle' })).toHaveValue(
+    `2015 Toyota Camry \u00b7 ${`WF${run}`.toUpperCase()}`,
+  );
   await page.getByLabel('Mileage in').fill('42000');
   await page.getByLabel('Complaint').fill('Brakes squeal');
   await page.getByRole('button', { name: 'Create work order' }).click();
