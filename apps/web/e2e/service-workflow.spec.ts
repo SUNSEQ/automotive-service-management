@@ -3,7 +3,9 @@ import { loginAsAdmin } from './admin-login';
 
 const run = Date.now().toString(36);
 
-test('service workflow: estimate, approve, re-approve, complete, print', async ({ page }) => {
+test('service workflow: estimate, approve, re-approve, complete, print, invoice, pay', async ({
+  page,
+}) => {
   await loginAsAdmin(page);
 
   // 1. Customer and vehicle, then a work order from the vehicle row.
@@ -96,4 +98,50 @@ test('service workflow: estimate, approve, re-approve, complete, print', async (
   const response = await pdfResponse;
   expect(response.status()).toBe(200);
   expect(response.headers()['content-type']).toContain('application/pdf');
+
+  // 7. Issue the invoice. The order total is 197.48 (0% tax at the seeded location).
+  await page.getByRole('button', { name: 'Issue invoice' }).click();
+  await expect(badge).toHaveText('Invoiced');
+  const invoiceTitle = page.getByRole('heading', { level: 3, name: /^Invoice / });
+  await expect(invoiceTitle).toHaveText(/^Invoice [A-Z]{2,4}-INV-\d{4,}$/);
+  const invoiceNumber = ((await invoiceTitle.textContent()) ?? '').replace(/^Invoice /, '');
+  const invoiceBadge = page.locator('.mantine-Badge-root', {
+    hasText: /^(Unpaid|Partly paid|Paid)$/,
+  });
+  const balance = page.getByText(/^Balance due:/);
+  await expect(invoiceBadge).toHaveText('Unpaid');
+  await expect(balance).toHaveText('Balance due: $197.48');
+
+  // 8. A Cash payment of 100.00 leaves 97.48 due.
+  await page.getByLabel('Method').selectOption({ label: 'Cash' });
+  await page.getByLabel('Amount').fill('100.00');
+  await page.getByRole('button', { name: 'Record payment' }).click();
+  await expect(invoiceBadge).toHaveText('Partly paid');
+  await expect(balance).toHaveText('Balance due: $97.48');
+
+  // 9. A Card payment at the default amount (the remaining balance) settles it.
+  await expect(page.getByLabel('Amount')).toHaveValue('97.48');
+  await expect(page.getByLabel('Method')).toHaveValue('CARD');
+  await page.getByRole('button', { name: 'Record payment' }).click();
+  await expect(invoiceBadge).toHaveText('Paid');
+  await expect(balance).toHaveText('Balance due: $0.00');
+  await expect(page.getByRole('button', { name: 'Record payment' })).toHaveCount(0);
+
+  // 10. The invoice opens as a PDF in a new tab.
+  const invoicePopup = page.waitForEvent('popup');
+  const invoicePdf = page.context().waitForEvent('response', {
+    predicate: (r) => r.url().includes('/invoice.pdf'),
+  });
+  await page.getByRole('link', { name: 'Print invoice' }).click();
+  await invoicePopup;
+  const invoiceResponse = await invoicePdf;
+  expect(invoiceResponse.status()).toBe(200);
+  expect(invoiceResponse.headers()['content-type']).toContain('application/pdf');
+
+  // 11. The Invoices page lists it under the Paid filter.
+  await page.getByRole('link', { name: 'Invoices' }).click();
+  await expect(page.getByRole('heading', { name: 'Invoices' })).toBeVisible();
+  await page.getByRole('textbox', { name: 'Status' }).click();
+  await page.getByRole('option', { name: 'Paid', exact: true }).click();
+  await expect(page.getByRole('cell', { name: invoiceNumber })).toBeVisible();
 });

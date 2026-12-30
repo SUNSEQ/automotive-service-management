@@ -75,10 +75,35 @@ order"), then work it through the status flow:
    the order as a PDF.
 2. **Approved** (customer agreed to the estimate), **In progress** (work started), **Completed**.
    An order can be cancelled until it is completed. Completed and cancelled orders are read-only.
+3. **Invoiced**: on a completed order an advisor presses "Issue invoice". The invoice freezes the
+   order's totals, customer, vehicle and location details at that moment (later edits to them never
+   change it) and gets a number like `NO-INV-1001`. "Print invoice" renders it as a PDF.
 
 **Re-approval.** Approving records the approved total. If lines are added or changed afterwards so
 the total goes above it, a yellow "Re-approval needed" banner appears and the order cannot be
 completed. Call the customer, then press "Customer approved changes" to record the new total.
+
+**Payments.** Advisors and above record payments on an invoice: method (cash, card, check, other),
+amount, the date received and an optional reference. The form defaults to the remaining balance and
+to today's date in the browser's time zone. A payment larger than the balance is refused
+(overpayment), and so is a received-on date more than a day ahead. The invoice shows Unpaid, Partly
+paid or Paid, derived from the payments.
+
+**Voiding and deleting.** Managers and admins can delete a payment and void an invoice. A void needs a
+reason and is allowed only once the invoice has no payments, so delete payments first. Voiding
+returns the order to Completed, and the voided invoice stays in the order's history. Issuing again
+creates a new invoice with the next number.
+
+**Reopening.** An advisor or above can reopen a completed order ("Reopen") to correct it. It goes
+back to In progress and keeps the approved total. An invoiced order cannot be reopened until the
+invoice is voided.
+
+**Invoices page.** The "Invoices" item in the navigation lists invoices for the current location,
+newest first. It defaults to outstanding invoices (unpaid and partly paid); filter by Unpaid, Partly
+paid, Paid, Void or All.
+
+**Technicians never see invoices.** Invoices and payments are hidden from technicians in the
+interface and refused by the API.
 
 **Technician visibility.** A technician sees only orders that have at least one job assigned to
 them, at their own locations. Any other order is "not found" for them, and an order disappears from
