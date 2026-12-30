@@ -17,10 +17,10 @@ import { useAuth } from '../auth/AuthContext';
 import { useCurrentLocation } from '../auth/LocationContext';
 import { formatCurrency } from '../money';
 import { useWorkOrders } from './api';
+import { statusLabel } from './status';
 
 const PAGE_SIZE = 25;
 
-const statusLabel = (s: string) => s.charAt(0) + s.slice(1).toLowerCase().replace('_', ' ');
 const STATUS_OPTIONS = WorkOrderStatus.options.map((s) => ({ value: s, label: statusLabel(s) }));
 
 export function WorkOrdersPage() {

@@ -18,6 +18,7 @@ import { api, ApiRequestError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { formatCurrency } from '../money';
 import { useWorkOrders } from '../work-orders/api';
+import { statusLabel } from '../work-orders/status';
 import { CustomerForm } from './CustomerForm';
 import { VehicleForm } from './VehicleForm';
 
@@ -168,10 +169,17 @@ export function CustomerDetailPage() {
                   {wo.number}
                 </Anchor>
               </Table.Td>
-              <Table.Td>{wo.status}</Table.Td>
+              <Table.Td>{statusLabel(wo.status)}</Table.Td>
               <Table.Td>{formatCurrency(wo.totalCents)}</Table.Td>
             </Table.Tr>
           ))}
+          {workOrders.data?.items.length === 0 && (
+            <Table.Tr>
+              <Table.Td colSpan={3}>
+                <Text c="dimmed">No work orders yet</Text>
+              </Table.Td>
+            </Table.Tr>
+          )}
         </Table.Tbody>
       </Table>
 

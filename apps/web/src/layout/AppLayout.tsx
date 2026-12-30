@@ -19,11 +19,12 @@ export function AppLayout() {
             {!mustChange && (
               <>
                 <NavLink component={Link} to="/customers" label="Customers" w="auto" />
-                {user?.role === 'TECHNICIAN' ? (
-                  <NavLink component={Link} to="/work-orders" label="My jobs" w="auto" />
-                ) : (
-                  <NavLink component={Link} to="/work-orders" label="Work orders" w="auto" />
-                )}
+                <NavLink
+                  component={Link}
+                  to="/work-orders"
+                  label={user?.role === 'TECHNICIAN' ? 'My jobs' : 'Work orders'}
+                  w="auto"
+                />
                 {user?.role === 'ADMIN' && (
                   <>
                     <NavLink component={Link} to="/admin/locations" label="Locations" w="auto" />

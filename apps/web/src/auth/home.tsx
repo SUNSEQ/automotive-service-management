@@ -1,4 +1,5 @@
 import type { Role } from '@asm/shared';
+import { Center, Loader } from '@mantine/core';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from './AuthContext';
 
@@ -8,6 +9,13 @@ export function homePath(role: Role | undefined): string {
 }
 
 export function HomeRedirect() {
-  const { user } = useAuth();
+  const { user, ready } = useAuth();
+  if (!ready) {
+    return (
+      <Center h="100vh">
+        <Loader />
+      </Center>
+    );
+  }
   return <Navigate to={homePath(user?.role)} replace />;
 }

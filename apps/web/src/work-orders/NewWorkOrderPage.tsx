@@ -104,7 +104,7 @@ export function NewWorkOrderPage() {
             minRows={3}
             {...form.getInputProps('complaint')}
           />
-          <Button type="submit" loading={form.submitting}>
+          <Button type="submit" loading={form.submitting} disabled={locationId === ''}>
             Create work order
           </Button>
         </Stack>
