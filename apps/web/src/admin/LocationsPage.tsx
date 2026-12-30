@@ -23,7 +23,7 @@ import {
   dollarsToCents,
   formatCurrency,
   percentToBps,
-} from './money';
+} from '../money';
 
 type FormValues = {
   name: string;

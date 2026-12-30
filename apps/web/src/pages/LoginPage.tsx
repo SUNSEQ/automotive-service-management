@@ -15,6 +15,7 @@ import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { ApiRequestError, fieldErrorsFrom } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+import { homePath } from '../auth/home';
 
 export function LoginPage() {
   const { user, login } = useAuth();
@@ -26,14 +27,16 @@ export function LoginPage() {
   });
 
   if (user) {
-    return <Navigate to={user.mustChangePassword ? '/change-password' : '/customers'} replace />;
+    return (
+      <Navigate to={user.mustChangePassword ? '/change-password' : homePath(user.role)} replace />
+    );
   }
 
   const submit = form.onSubmit(async (values) => {
     setFormError(null);
     try {
       await login(values);
-      navigate('/customers', { replace: true });
+      navigate('/', { replace: true });
     } catch (err) {
       if (err instanceof ApiRequestError) {
         form.setErrors(fieldErrorsFrom(err));

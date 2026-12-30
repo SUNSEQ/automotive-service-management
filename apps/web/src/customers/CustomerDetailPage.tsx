@@ -16,6 +16,8 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api, ApiRequestError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+import { formatCurrency } from '../money';
+import { useWorkOrders } from '../work-orders/api';
 import { CustomerForm } from './CustomerForm';
 import { VehicleForm } from './VehicleForm';
 
@@ -35,6 +37,7 @@ export function CustomerDetailPage() {
     queryFn: () => api<CustomerDetail>('GET', `/customers/${id}`),
   });
   const customer = query.data;
+  const workOrders = useWorkOrders({ customerId: id }, { enabled: id !== '' });
 
   const invalidate = async () => {
     await Promise.all([
@@ -124,15 +127,49 @@ export function CustomerDetailPage() {
               <Table.Td>{v.lastMileage != null ? v.lastMileage.toLocaleString() : ''}</Table.Td>
               <Table.Td>
                 {canWrite && (
-                  <Button
-                    variant="subtle"
-                    size="xs"
-                    onClick={() => setDialog({ kind: 'vehicle', vehicle: v })}
-                  >
-                    Edit
-                  </Button>
+                  <Group gap="xs" wrap="nowrap">
+                    <Button
+                      component={Link}
+                      to={`/work-orders/new?customerId=${customer.id}&vehicleId=${v.id}`}
+                      variant="light"
+                      size="xs"
+                    >
+                      New work order
+                    </Button>
+                    <Button
+                      variant="subtle"
+                      size="xs"
+                      onClick={() => setDialog({ kind: 'vehicle', vehicle: v })}
+                    >
+                      Edit
+                    </Button>
+                  </Group>
                 )}
               </Table.Td>
+            </Table.Tr>
+          ))}
+        </Table.Tbody>
+      </Table>
+
+      <Title order={3}>Work orders</Title>
+      <Table highlightOnHover>
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th>Number</Table.Th>
+            <Table.Th>Status</Table.Th>
+            <Table.Th>Total</Table.Th>
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody>
+          {(workOrders.data?.items ?? []).map((wo) => (
+            <Table.Tr key={wo.id}>
+              <Table.Td>
+                <Anchor component={Link} to={`/work-orders/${wo.id}`}>
+                  {wo.number}
+                </Anchor>
+              </Table.Td>
+              <Table.Td>{wo.status}</Table.Td>
+              <Table.Td>{formatCurrency(wo.totalCents)}</Table.Td>
             </Table.Tr>
           ))}
         </Table.Tbody>
