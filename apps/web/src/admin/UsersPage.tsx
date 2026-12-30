@@ -1,3 +1,4 @@
+import { ResetPasswordInput } from '@asm/shared';
 import type { Location, Page, User } from '@asm/shared';
 import {
   Alert,
@@ -34,8 +35,9 @@ function ResetPasswordForm({ onSubmit }: { onSubmit(password: string): Promise<v
       noValidate
       onSubmit={async (e) => {
         e.preventDefault();
-        if (pw.length < 12) {
-          setError('Password must be at least 12 characters');
+        const parsed = ResetPasswordInput.safeParse({ temporaryPassword: pw });
+        if (!parsed.success) {
+          setError(parsed.error.issues[0]?.message ?? 'Invalid password');
           return;
         }
         setError(null);

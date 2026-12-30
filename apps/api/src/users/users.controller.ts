@@ -1,6 +1,5 @@
 import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
-import { z } from 'zod';
-import { PageQuery, UserCreateInput, UserUpdateInput, password } from '@asm/shared';
+import { ResetPasswordInput, UserCreateInput, UserListQuery, UserUpdateInput } from '@asm/shared';
 import type { Page, SessionUser } from '@asm/shared';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { Roles } from '../auth/roles.decorator';
@@ -9,12 +8,6 @@ import { ZodPipe } from '../common/zod-pipe';
 import { UsersService, type UserDto } from './users.service';
 
 const idPipe = new ParseUuidPipe();
-
-const UserListQuery = PageQuery.extend({ q: z.string().trim().default('') });
-type UserListQuery = z.infer<typeof UserListQuery>;
-
-const ResetPasswordInput = z.object({ temporaryPassword: password });
-type ResetPasswordInput = z.infer<typeof ResetPasswordInput>;
 
 @Roles('ADMIN')
 @Controller('users')
