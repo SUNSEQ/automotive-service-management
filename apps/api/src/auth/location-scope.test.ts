@@ -29,3 +29,11 @@ test('assertInScope throws 404 when out of scope and passes otherwise', () => {
   expect(() => assertInScope({ all: false, ids: ['a'] }, 'a')).not.toThrow();
   expect(() => assertInScope({ all: true }, 'z')).not.toThrow();
 });
+
+test('an empty scope matches nothing, never everything', () => {
+  expect(locationWhere({ all: false, ids: [] })).toEqual({ locationId: { in: [] } });
+  expect(() => assertInScope({ all: false, ids: [] }, 'x')).toThrowError(
+    expect.objectContaining({ status: 404 }),
+  );
+  expect(scopeFor(user('MANAGER', []))).toEqual({ all: false, ids: [] });
+});

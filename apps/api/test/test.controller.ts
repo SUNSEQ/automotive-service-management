@@ -24,3 +24,19 @@ export class TestController {
     return { ok: true };
   }
 }
+
+/** Class-level @Roles, with one handler that overrides it. */
+@Controller('__test/class-roles')
+@Roles('MANAGER', 'ADMIN')
+export class ClassRolesTestController {
+  @Get('a')
+  a(): { ok: true } {
+    return { ok: true };
+  }
+
+  @Get('b')
+  @Roles('ADMIN')
+  b(): { ok: true } {
+    return { ok: true };
+  }
+}

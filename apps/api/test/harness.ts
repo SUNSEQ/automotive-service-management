@@ -7,7 +7,7 @@ import type { Role } from '@asm/shared';
 import { AuthService } from '../src/auth/auth.service';
 import { hashPassword } from '../src/auth/password';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { TestController } from './test.controller';
+import { ClassRolesTestController, TestController } from './test.controller';
 import { ThrowController } from './throw.controller';
 
 export type CreateUserOpts = {
@@ -48,7 +48,7 @@ export async function startTestApp(): Promise<TestApp> {
 
     // Import after DATABASE_URL is set so PrismaClient picks it up.
     const { createApp } = await import('../src/app.module');
-    app = await createApp([ThrowController, TestController]);
+    app = await createApp([ThrowController, TestController, ClassRolesTestController]);
     await app.init();
   } catch (err) {
     await container.stop();
