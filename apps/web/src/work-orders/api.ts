@@ -71,3 +71,9 @@ export function useWorkOrderMutation<TVars = void>(run: (vars: TVars) => Promise
   const cacheDetail = useCacheDetail();
   return useMutation({ mutationFn: run, onSuccess: cacheDetail });
 }
+
+/**
+ * Runs one order mutation built from the page's current version. Resolves true on success;
+ * on failure the page has already shown the stale-version modal or a notification.
+ */
+export type RunMutation = (fn: () => Promise<WorkOrderDetail>) => Promise<boolean>;

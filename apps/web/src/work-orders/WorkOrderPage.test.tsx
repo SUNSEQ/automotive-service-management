@@ -1,0 +1,208 @@
+import type { WorkOrderDetail } from '@asm/shared';
+import { Notifications } from '@mantine/notifications';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { TestProviders } from '../test-utils';
+import { WorkOrderPage } from './WorkOrderPage';
+
+let role = 'ADVISOR';
+vi.mock('../auth/AuthContext', () => ({
+  useAuth: () => ({ user: { id: 'u1', role } }),
+}));
+
+const detail = (over: Partial<WorkOrderDetail> = {}, totalCents = 0): WorkOrderDetail => ({
+  id: 'wo-1',
+  number: 'MAIN-1001',
+  status: 'ESTIMATE',
+  locationId: 'loc-1',
+  customer: { id: 'c1', name: 'Ada Lovelace' },
+  vehicle: { id: 'v1', label: '2003 Honda Accord' },
+  advisor: { id: 'a1', name: 'Al Advisor' },
+  promisedAt: null,
+  totalCents,
+  needsReapproval: false,
+  updatedAt: '2026-12-30T10:00:00.000Z',
+  version: 3,
+  mileageIn: 120000,
+  complaint: 'Noise',
+  completedAt: null,
+  approvedTotalCents: null,
+  totals: { laborCents: 14250, partsCents: 0, taxableCents: 0, taxCents: 0, totalCents },
+  jobs: [
+    {
+      id: 'job-1',
+      title: 'Brakes',
+      technician: null,
+      cause: null,
+      correction: null,
+      sortOrder: 0,
+      laborLines: [],
+      partLines: [
+        {
+          id: 'p1',
+          partNumber: 'BP-1',
+          description: 'Pads',
+          quantity: 1,
+          unitCostCents: 3000,
+          unitPriceCents: 5000,
+          taxable: true,
+          amountCents: 5000,
+        },
+      ],
+    },
+  ],
+  ...over,
+});
+
+type Call = { url: string; method: string; body?: string };
+let calls: Call[];
+
+function mockFetch(onPost: () => Response) {
+  vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+    const url = String(input);
+    const method = init?.method ?? 'GET';
+    calls.push({ url, method, body: init?.body as string | undefined });
+    if (method !== 'GET') return Promise.resolve(onPost());
+    if (url.startsWith('/api/technicians')) {
+      return Promise.resolve(new Response('[]', { status: 200 }));
+    }
+    return Promise.resolve(new Response(JSON.stringify(detail()), { status: 200 }));
+  });
+}
+
+function setup() {
+  render(
+    <TestProviders>
+      <Notifications />
+      <MemoryRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+        initialEntries={['/work-orders/wo-1']}
+      >
+        <Routes>
+          <Route path="/work-orders/:id" element={<WorkOrderPage />} />
+        </Routes>
+      </MemoryRouter>
+    </TestProviders>,
+  );
+}
+
+const addLabor = async (hours: string, rate: string) => {
+  fireEvent.click(await screen.findByRole('button', { name: 'Add labor' }));
+  fireEvent.change(screen.getByLabelText('Labor description'), { target: { value: 'Brake job' } });
+  fireEvent.change(screen.getByLabelText('Hours'), { target: { value: hours } });
+  fireEvent.change(screen.getByLabelText('Rate'), { target: { value: rate } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save labor line' }));
+};
+
+beforeEach(() => {
+  role = 'ADVISOR';
+  calls = [];
+});
+afterEach(() => vi.restoreAllMocks());
+
+describe('WorkOrderPage', () => {
+  test('adding a labor line sends cents and shows the server totals', async () => {
+    mockFetch(() => new Response(JSON.stringify(detail({}, 14250)), { status: 200 }));
+    setup();
+    await addLabor('1.5', '95.00');
+    await waitFor(() => expect(screen.getByTestId('total-total').textContent).toBe('$142.50'));
+    const post = calls.find((c) => c.method === 'POST')!;
+    expect(post.url).toBe('/api/work-orders/wo-1/jobs/job-1/labor-lines');
+    expect(JSON.parse(post.body!)).toEqual({
+      description: 'Brake job',
+      hours: 1.5,
+      rateCents: 9500,
+      taxable: true,
+      version: 3,
+    });
+  });
+
+  test.each([
+    ['0.29', 29],
+    ['19.99', 1999],
+  ])('rate %s is sent as %i cents', async (rate, cents) => {
+    mockFetch(() => new Response(JSON.stringify(detail()), { status: 200 }));
+    setup();
+    await addLabor('1', rate);
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    expect(JSON.parse(calls.find((c) => c.method === 'POST')!.body!).rateCents).toBe(cents);
+  });
+
+  test('STALE_VERSION shows the reload modal and Reload refetches', async () => {
+    mockFetch(
+      () =>
+        new Response(JSON.stringify({ code: 'STALE_VERSION', message: 'stale' }), { status: 409 }),
+    );
+    setup();
+    await addLabor('1', '10');
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('This work order was changed by someone else.')).toBeTruthy();
+    const before = calls.filter(
+      (c) => c.method === 'GET' && c.url.endsWith('/work-orders/wo-1'),
+    ).length;
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Reload' }));
+    await waitFor(() =>
+      expect(
+        calls.filter((c) => c.method === 'GET' && c.url.endsWith('/work-orders/wo-1')).length,
+      ).toBe(before + 1),
+    );
+  });
+
+  test('other 409s show the server message in a notification', async () => {
+    mockFetch(
+      () =>
+        new Response(JSON.stringify({ code: 'WORK_ORDER_LOCKED', message: 'Order is locked' }), {
+          status: 409,
+        }),
+    );
+    setup();
+    await addLabor('1', '10');
+    expect(await screen.findByText('Order is locked')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  test('locked orders hide edit controls', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify(detail({ status: 'COMPLETED' })), { status: 200 }),
+    );
+    setup();
+    await screen.findByText('MAIN-1001');
+    expect(screen.queryByRole('button', { name: 'Add job' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add labor' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Edit/ })).toBeNull();
+  });
+
+  test('technicians get a read-only page with no cost column', async () => {
+    role = 'TECHNICIAN';
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify(
+          detail({
+            jobs: [
+              {
+                ...detail().jobs[0]!,
+                partLines: [{ ...detail().jobs[0]!.partLines[0]!, unitCostCents: undefined }],
+              },
+            ],
+          }),
+        ),
+        { status: 200 },
+      ),
+    );
+    setup();
+    await screen.findByText('Pads');
+    expect(screen.queryByRole('button', { name: 'Add job' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^(Edit|Delete|Add)/ })).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: 'Cost' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
+    expect(screen.queryByText('Print estimate')).toBeNull();
+  });
+
+  test('advisors see the cost column and Add job', async () => {
+    mockFetch(() => new Response('{}', { status: 200 }));
+    setup();
+    expect(await screen.findByRole('columnheader', { name: 'Cost' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add job' })).toBeTruthy();
+  });
+});
